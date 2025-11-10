@@ -1,0 +1,1395 @@
+\documentclass{report}
+
+\usepackage{mathtools,amsfonts,amsthm}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{hyperref}
+
+\definecolor{darkgreen}{RGB}{0,128,0}
+\usepackage{listings}
+\lstset{
+    language=Matlab,                     % Set language to MATLAB
+    basicstyle=\ttfamily\small,          % Font style and size
+    keywordstyle=\color{blue}\bfseries,  % Keywords in bold blue
+    commentstyle=\color{gray}\itshape,   % Comments in gray italics
+    stringstyle=\color{darkgreen},          % Strings
+    numberstyle=\tiny\color{gray},       % Line numbers style
+    numbers=left,                        % Show line numbers on the left
+    stepnumber=1,                        % Line number step
+    numbersep=10pt,                       % Distance from code to line numbers
+    backgroundcolor=\color{white},       % Background color
+%    frame=single,                        % Frame around code
+%    rulecolor=\color{black},             % Frame color
+    tabsize=4,                            % Tabs = 4 spaces
+    captionpos=b,                        % Caption position bottom
+    breaklines=true,                     % Automatic line breaking
+    breakatwhitespace=false,             % Only break at whitespace
+    showspaces=false,                    % Do not show spaces
+    showstringspaces=false,              % Do not underline spaces in strings
+    showtabs=false,                      % Do not show tabs
+    morekeywords={end,elseif},           % Add MATLAB-specific keywords
+%    escapeinside={(*@}{@*)},            % Escape to LaTeX inside code
+}
+
+
+\DeclarePairedDelimiter{\norm}{\lVert}{\rVert}
+\DeclarePairedDelimiter{\abs}{\lvert}{\rvert}
+\DeclarePairedDelimiter{\scalar}{\langle}{\rangle}
+
+\newcommand{\PP}[1]{\mathbb{P}\left\{#1\right\}}
+\newcommand{\EE}[1]{\mathbb{E}\left[#1\right]}
+
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\rk}{rk}
+\DeclareMathOperator{\srank}{srank}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{lemma}[theorem]{Lemma}
+
+\author{}
+\date{}
+\title{}
+
+\begin{document}
+\maketitle
+
+\chapter{Matrix concentration bounds}
+
+\section{Quick introduction to matrix analysis}
+We recall that matrix functions such as exponentials and logarithms can be defined by diagonalization:
+\[
+f(A) = V \begin{bmatrix}
+    f(\lambda_1)\\
+    & f(\lambda_2)\\
+    && \ddots\\
+    &&& f(\lambda_n)
+\end{bmatrix}V^{-1}, \quad A=VDV^{-1}.
+\]
+This definition works for every diagonalizable matrix; here we will mostly be concerned with Hermitian matrices, so it is enough for us. We shall also use the positive semidefinite (or Loewner) ordering $A \preceq B \iff B-A$ is positive semidefinite. Notably, this order is invariant by conjugation: if $A \preceq B$, then $M^*AM \preceq M^*BM$ for each invertible $M$.
+
+We can generalize many equalities and inequalities among real numbers to Hermitian matrices, using the Loewner order and diagonalization: for instance, from $\log(1+x) \leq x$ we can write for a Hermitian matrix $X = VDV^{-1}$
+\[
+\begin{bmatrix}
+    \log(1+\lambda_1)\\
+    & \ddots\\
+    && \log(1+\lambda_n)
+\end{bmatrix} \preceq \begin{bmatrix}
+    \lambda_1\\
+    & \ddots\\
+    && \log(1+\lambda_n)
+\end{bmatrix},
+\]
+and hence by conjugating with the (orthogonal!) $V$ we get $\log(I+X)\preceq X$. Many identities and inequalities, also involving integrals, can be proved with this trick, which is sometimes called \emph{functional calculus} or \emph{operator calculus}. The main limitation is that it works only for functions of \emph{one} matrix, since we cannot diagonalize two matrices simultaneously. Hence, identities and inequalities that involve two unknowns are much more finicky to generalize to the matrix case; the most famous example is
+\[
+\exp(A+B) \neq \exp(A) \exp(B).
+\]
+Equality holds if $A$ and $B$ commute, but not in general. We can easily verify this claim numerically. 
+
+More examples, with a small quiz for you: which of these properties hold for each $0 \prec A \preceq B$?
+\begin{enumerate}
+    \item $A^{-1}\succeq B^{-1}$
+    \item $\log(A) \preceq \log(B)$
+    \item $\exp(A) \preceq \exp(B)$
+\end{enumerate}
+Answer: the first two are true, but the third is false! To prove 1, we can take the (Hermitian) square root $B^{1/2}$ and conjugate to rewrite the first inequality as
+\[
+B^{-1/2}AB^{-1/2} \preceq I \implies B^{1/2}A^{-1}B^{1/2} \succeq I,
+\]
+or equivalently, setting $C=B^{-1/2}AB^{-1/2}$,
+\[
+C\preceq I \implies C^{-1}\succeq I,
+\]
+because now we have reduced to an inequality in a single matrix, and those are easy to prove.
+
+To prove 2, we use an interesting technique from this area: an integral representation. We start from the magic integral
+\[
+\int_0^{\infty} \left(\frac{1}{1+u} - \frac{1}{a+u}\right)\,du = \log a.
+\]
+This integral also holds when $A$ is a matrix, by operator calculus techniques:
+\[
+\int_0^{\infty} \left(\frac{1}{1+u}I - (A+uI)^{-1}\right)\,du = \log A.
+\]
+Now if we have $A \preceq B$ then
+\[
+(A+uI)^{-1} \succeq (B+uI)^{-1}
+\]
+and hence
+\[
+\log A = \int_0^{\infty} \left(\frac{1}{1+u}I - (A+uI)^{-1}\right)\,du \preceq \int_0^{\infty} \left(\frac{1}{1+u}I - (B+uI)^{-1}\right)\,du = \log B.
+\]
+To disprove 3, it is enough to take a counterexample:
+\begin{lstlisting}
+>> A = [3 -2; -2 3];
+>> B = [4 0; 0 7];
+>> eig(B-A)
+ans =
+   0
+   5
+>> eig(expm(B)-expm(A))
+ans =
+    -26.036
+   1026.135
+>> eig(B^2-A^2)
+ans =
+   -0.9022
+   39.9022
+\end{lstlisting}
+Note that it does not even hold that $A^2 \preceq B^2$ for these two matrices! Indeed, squaring is not a monotone operator either.
+
+However, an inequality holds between the traces of matrix exponentials:
+\begin{lemma}
+If $A \preceq B$, then $\tr \exp A \leq \tr \exp B$.    
+\end{lemma}
+\begin{proof}
+It is enough to show that $\tr\exp A$ is increasing, i.e., prove this inequality for an ``infinitesimal increment'' $B=A+H$, $H\succeq 0$: To this purpose, we compute
+\begin{align*}
+    \tr \exp (A+H) &= \tr \sum_{k=0}^\infty \frac{1}{k!}(A+H)^k\\
+    &= \tr \left(I + (A+H) + \frac{1}{2}(A+H)^2 + \frac{1}{6}(A+H)^3 + \dots\right)\\
+    &= \tr(I+A+\frac{1}{2}A^2+\frac{1}{6}A^3+\dots) +\\
+    & \qquad \tr \left(H + \frac{1}{2}(AH+HA)+\frac{1}{6}(A^2H+AHA+HA^2) +\dots \right) + O(\norm{H}^2)\\
+    &= \tr\exp A + \tr(H) + \frac{1}{2}\tr(2AH) + \frac{1}{6}\tr(3AH^2) + \dots + O(\norm{H}^2)\\
+    &= \tr \exp A + \tr(\exp(A)H) + O(\norm{H}^2)\\
+    &= \tr \exp A + \tr(\exp(A/2)H\exp(A/2)) + O(\norm{H}^2)
+\end{align*}
+If $H\succeq 0$, then $\tr(\exp(A/2)H\exp(A/2)) \geq 0$, and this computation shows that the derivative of the scalar function $f(t) =\tr\exp(A+tH)$ is increasing in $t=0$; since this holds in each point, we also have $B-A \succeq 0 \implies \tr\exp A \leq \tr\exp B$.
+\end{proof}
+
+Also, matrix generalizations of Jensen-type inequalities (capturing convexity) do \emph{not} hold for matrix exponentials, for instance
+\[
+\exp(\frac{1}{2}A+\frac{1}{2}B) \not\succeq \frac{1}{2}\exp(A) + \frac{1}{2}\exp(B)
+\]
+(this property is called ``operator convexity'' sometimes.)
+
+There is a whole field called ``matrix analysis'' dedicated to these subtle inequalities and their proofs. If you are curious, Bhatia's book is a good one.
+
+In general, applying exponential/logarithm inequalities to Hermitian matrices is a minefield, and we should always be careful about what holds and what does not hold.
+\section{Chernoff bounds}
+
+\paragraph{Markov and Chernoff bounds}
+
+Let $Y\geq 0$ be a random variable. Then, Markov inequality states that
+\[
+\PP{Y\geq t} \leq \frac{1}{t} \EE{Y}.
+\]
+We can visualize the inequality as follows. Plot $Y$ as an increasing random variable over $\mathbb{R}^+$, and with it
+\[
+Z = 
+\begin{cases}
+    0 & Y \leq t\\
+    t & Y \geq t.
+\end{cases}
+\]
+Clearly $Z\leq Y$, by the way we have defined it. So
+\[
+t \PP{Y\geq t} =\EE{Z} \leq \EE{Y},
+\]
+This is the simple form of ``tail bound''.
+
+To make the inequality tight, $Y$ must be as close as zero as possible in the region $Y\leq t$, and as close to $t$ as possible in the region $Y\geq t$. But if the latter region is small, maybe we can forgo the second requirement. This is why it makes sense to apply this bound not to $Y$ but to $\exp(\theta Y)$, where $\theta>0$ is a parameter. Now we have
+\begin{equation} \label{chernoff}
+    \PP{Y\geq t} = \PP{\exp(\theta Y)\geq e^{\theta t}} \leq e^{-\theta t} \EE{\exp(\theta Y)}.    
+\end{equation}
+This inequality holds for any $\theta>0$ and any real-valued random variable $Y$ (we don't need anymore the requirement that $Y$ is positive!). It is known as the \emph{Chernoff bound}. Curiosity: as of 2025, Herman Chernoff, American, is still alive (he is 102).
+
+\paragraph{The mgf and cgf}
+The quantity $m_Y(\theta) = \EE{e^{\theta Y}}$ appears quite often in probability; it is known as the \emph{moment generating function} of $Y$. This is because
+\[
+\EE{e^{\theta Y}} = \EE{\sum_{k\geq 0} \frac{1}{k!}\theta^k Y^k} = \sum \frac{1}{k!}\theta^k \EE{Y^k}.
+\]
+The mgf determines the distribution; consider it like a Fourier transform (indeed, it is a Laplace transform, apart from a sign).
+
+The mgf of many distributions is well known (and available to you on Wikipedia); for instance the mgf of a Gaussian $N(\mu,\sigma)$ is $\exp(\mu\theta + \frac{\sigma^2}{2}\theta^2)$ and that of a $Bernoulli(p)$ is $q+pe^t$.
+
+A related object is the cgf, \emph{cumulant generating function}, defined as the logarithm of the mgf $c_Y(\theta) = \log m_Y(\theta)$. Note that we cannot simplify the $\log$ and the exponential, since one is inside the sum. Cumulants are `centered' versions of the moments, for instance the first is the mean and the second is the (centered) variance $\EE{Y^2}-\EE{Y}^2$, rather than the raw moment $\EE{Y^2}$.  Notably, for a Gaussian, cumulants are all zero apart from the first two.
+
+\paragraph{Optimal $\theta$ for a Gaussian} 
+Since the Chernoff bound~\eqref{chernoff} holds for each $\theta >0$, we can take the minimum (or infimum)
+\begin{equation}
+    \PP{Y\geq t} \leq \inf_{\theta>0} e^{-\theta t} \EE{\exp(\theta Y)}.
+\end{equation}
+For certain random variables, we can compute the optimal $\theta$ exactly. For instance, if $Y \sim N(0,\sigma^2)$ we have $m_Y(\theta) = \exp(\frac{\sigma^2}{2}\theta^2)$; hence the optimal $\theta$ is the one that minimizes
+\[
+\inf_{\theta>0} \exp(-\theta t + \frac{\sigma^2}{2}\theta^2),
+\]
+which is obtained when $\theta = \frac{t}{\sigma^2}$. Note that when this happens the first summand $\theta t$ is twice the second $\frac{\sigma^2}{2}\theta^2$.
+
+\paragraph{Chernoff bound for independent sums}
+It is common to take $Y = X_1 + X_2 + \dots + X_s$, where the $X_i$ are iid. Then, by independence,
+\[
+\EE{e^{\theta Y}} = \EE{\prod_{i=1}^s e^{\theta X}} = \prod_{i=1}^s \EE{e^{\theta X}},
+\]
+and hence
+\[
+\PP{Y\geq t} \leq \exp^{-\theta t} \prod_{i=1}^s m_{X_i}(\theta) = e^{-\theta t}\exp\left(\sum_{i=1}^s c_{X_i}(\theta)\right).
+\]
+This tail bound is rather powerful, but it requires knowing the mgf/cgf, so essentially the whole distribution of the $X_i$.
+
+\paragraph{The matrix cgf and its subadditivity}
+We would like to build a matrix version of this inequality, initially for Hermitian matrices. We can define the mgf and cgf of a square matrix as
+\[
+m_Y(\theta) = \EE{\exp(\theta Y)}, \quad c_Y(\theta) = \log \EE{\exp(\theta Y)}
+\]
+
+Since matrix exponentials are so finicky, it is important to identify a matrix convexity-type inequality that actually holds.
+\begin{theorem}[trace-exp-subadditivity of matrix cgfs; Tropp 2012] \label{thm:subadditivity}
+    Let $X_1,\dots,X_s$ be independent, and $Y=X_1 + X_2 + \dots + X_s$. Then,
+    \[
+    \tr \exp c_Y(\theta) \leq \tr \exp \sum_{i=1}^s c_{X_i}(\theta).
+    \]
+\end{theorem}
+The same inequality does not hold without the $\tr$! We do not give a full self-contained proof, but refer to a tricky matrix analysis lemma:
+\begin{theorem}[Lieb's concavity theorem]
+    Let $H$ be a constant Hermitian matrix, and $A$ be a random Hermitian matrix; then we have
+    \[
+        \EE{\tr \exp (H+\log A)} \leq \tr \exp (H + \log \EE{A}),
+    \]
+    i.e., the function $f(X) = \tr \exp(H+\log X)$ (from matrices to reals) is concave.
+\end{theorem}
+Indeed, the lemma is precisely the Jensen inequality corresponding to concavity. There is a proof of the lemma in [Tropp 2015, Ch. 8], which is \emph{not} the main lecture notes that we are following. But it is quite long and technical itself. Here we just take this lemma for granted.
+\begin{proof}[Proof of Theorem~\ref{thm:subadditivity}]
+    Using the fact that the trace is linear, we can set $A = \exp(\theta X)$ in Lieb's concavity theorem to obtain
+    \begin{equation} \label{liebmod}
+        \EE{\tr \exp(H + \theta X)} \leq \tr \exp (H+\log \EE{\exp(\theta X)}).    
+    \end{equation}
+    In the LHS we have $\exp\log$, which we can simplify, and $\tr$ which is linear, so we can write the thesis as
+    \begin{equation} \label{subaddit_alt}
+        \EE{\tr \exp(\theta X_1 + \dots + \theta X_s )} \leq \tr \exp (C_1 + \dots + C_s),    
+    \end{equation}
+    where we have set $C_i = c_{X_i}(\theta) = \log \EE{\exp(\theta X_i)}$.
+    We now see the mean in the LHS as a series of nested conditional expectations: we write $\mathbb{E}_k$ to denote an expectation conditioned on the value of $X_1,X_2,\dots,X_{k-1}$. Then we have
+    \[
+    \EE{\tr \exp(\theta X_1 + \dots + \theta X_s )} = \mathbb{E}_1 \mathbb{E}_2 \dots \mathbb{E}_s \tr \exp(\theta X_1 + \dots + \theta X_s )
+    \]
+    We start working this out from the innermost conditional expectation $\mathbb{E}_s$. Since we have conditioned on the value of $X_1,\dots,X_{s-1}$ we can consider them constants, and get
+    \[
+    \mathbb{E}_s \tr \exp(\theta X_1 + \dots + \theta X_{s-1} + \theta X_s ) \leq \tr\exp(\theta X_1 + \dots + \theta X_{s-1} + C_s)
+    \]
+    where we have applied~\eqref{liebmod} with $X=X_s$ and $H=X_1 + X_2 + \dots + X_{s-1}$, which is constant after conditioning. (Here we used the independence of the $X_i$.)
+
+    We now continue and evaluate 
+    \begin{align*}
+        \mathbb{E}_{s-1}\mathbb{E}_s \tr \exp(\theta X_1 + \dots + \theta X_s ) &\leq \mathbb{E}_{s-1}\tr\exp(\theta X_1 + \dots + \theta X_{s-1} + C_s)\\
+        &\leq\tr\exp(\theta X_1 + \dots + \theta X_{s-2} + C_{s-1} + C_s),
+    \end{align*}
+    where we have applied once again~\eqref{liebmod} with $X=X_{s-1}$ and $H = \theta X_1 + \dots + \theta X_{s-2} + C_s$; indeed, $H$ is constant since we are conditioning on $X_1,\dots,X_{s-2}$, and $C_s$ is not a random variable. We see that we can continue in the same fashion to prove~\eqref{subaddit_alt}.
+\end{proof}
+
+\paragraph{Master inequality}
+This is a matrix version of our the Chernoff bound (but we follow Tropp's notes and do not call it ``Chernoff bound'' but rather ``master inequality'').
+\begin{theorem}[Master inequality, Tropp 2012] \label{thm:master}
+    Let $Y=X_1 + \dots + X_s$, where the $X_s$ are Hermitian and independent. Then,
+    \[
+    \PP{\lambda_{\max}(Y)\geq t} \leq e^{-\theta t} \tr \exp(C_1 + \dots + C_s)
+    \]
+    (where we have set again $C_i = c_{X_i}(\theta) = \log \EE{\exp(\theta X_i)}$).
+\end{theorem}
+\begin{proof}
+    Following the intuition in the scalar Chernoff bound, we write
+    \[
+    \PP{\lambda_{\max}(Y)\geq t} = \PP{e^{\theta \lambda_{\max}(Y)}\geq e^{\theta t} } \leq e^{-\theta t} \EE{e^{\theta \lambda_{\max}(Y)}} \leq e^{-\theta t} \EE{\tr \exp(\theta Y)}.
+    \]
+    The last inequality holds because the eigenvalues of $e^{\theta Y}$ are $e^{\theta \lambda_1},\dots,e^{\theta \lambda_n}$, where $\lambda_1,\dots,\lambda_n$ are the eigenvalues of $Y$, and they are all positive. To conclude we only need to apply Theorem~\ref{thm:subadditivity}.
+\end{proof}
+\begin{corollary} \label{cor:mastermean}
+    Under the same assumptions,
+    \[
+    \EE{\lambda_{\max}(Y)} \leq \frac{1}{\theta} \log \tr \exp(C_1+\dots+C_s).
+    \]
+\end{corollary}
+\begin{proof}
+    By the convexity of the (scalar!) exponential, we have
+    \[
+    e^{\theta \EE{\lambda_{\max}(Y)}} \leq \EE{e^{\theta \lambda_{\max}(Y)}}.
+    \]
+    Now we use the ideas in the proof above to bound
+    \[
+    \EE{e^{\theta \lambda_{\max}(Y)}} \leq \EE{\tr\exp(\theta Y)} \leq \tr\exp(C_1+\dots+C_s),
+    \]
+    combine the two inequalities, take the logarithm and divide by $\theta$.
+\end{proof}
+\section{Bernstein inequalities}
+The Chernoff-type bounds that we have derived are powerful, but they require us to know the whole mgf/cgf. We can obtain a version for bounded matrices that requires only the second moment. Let us start from the scalar case.
+
+\paragraph{Scalar Bernstein's cgf lemma}
+\begin{lemma}
+    Let $X$ be a scalar random variable such that $\EE{X}=0$ and $X\in[-L,L]$ almost surely (i.e., with probability $1$). Then, for all $\theta\in\mathbb{R}$ such that $L\abs{\theta}/3 < 1$ we have
+    \[
+        c_X(\theta) = \log \EE{e^{\theta X}} \leq g(\theta) \EE{X^2}, \quad g_L(\theta) = \frac{\theta^2/2}{1-L\abs{\theta}/3}.
+    \]
+\end{lemma}
+\begin{proof}
+    Clearly we have
+    \begin{align*}
+        e^{\theta X} = 1 + \theta X + \frac{\theta^2 X^2}{2} + \frac{\theta^3 X^3}{3\cdots 2\cdot 1} +  \dots
+    \end{align*}
+    We want to bound the tail of this series explicilty. We replace each factor greater than $3$ in the denominator $k!$ with $3$, so we get
+    \begin{align*}
+        e^{\theta X} &\leq 1 + \theta X + \frac{\theta^2 X^2}{2} \left(1 + \frac{\abs{\theta} X}{3} + \frac{\abs{\theta}^2 X^2}{3^2} + \frac{\abs{\theta}^3 X^3}{3^3} + \dots \right)\\
+        & = 1 + \theta X + \frac{\theta^2 X^2}{2}\frac{1}{1 - L\abs{\theta}/3} = 1 + \theta X + g_L(\theta)X^2.
+    \end{align*}
+    We take expectations to get
+    \[
+    \EE{e^{\theta X}} \leq 1 + 0 + \EE{X^2} g_L(\theta).
+    \]
+    Now it is enough to use the basic inequality $\log(1+x) \leq x$ to conclude.
+\end{proof}
+
+\paragraph{Matrix Bernstein's cgf lemma}
+We can generalize this result to Hermitian matrices. To this purpose, we will need to work with the positive semidefinite (or Loewner) ordering $A \preceq B \iff B-A$ is positive semidefinite.
+\begin{lemma}[Bernstein's cgf lemma]
+    Let $X$ be a Hermitian matrix random variable such that $\EE{X}=0$ and $\norm{X}\leq L$ almost surely. Then, for all $\theta\in\mathbb{R}$ such that $L\abs{\theta}/3 < 1$ we have
+    \[
+    c_X(\theta) = \log \EE{\exp(\theta X)} \preceq g(\theta) \EE{X^2}, \quad g_L(\theta) = \frac{\theta^2/2}{1-L\abs{\theta}/3}.
+    \] 
+\end{lemma}
+This bound means that $X$ is a \emph{sub-gamma} variable with $c=L/3$, a concept that you have encountered earlier in the course.
+\begin{proof}
+    We take a matrix (constant, for now, not a random variable) $X$, and diagonalize it as $X = U \Lambda U^*$.
+    Since $\norm{X}\leq 1$, all eigenvalues are in $[-1,1]$. We can then use ``operator calculus'' (diagonalize) to get
+    \[
+    e^{\theta \Lambda} \preceq 1 + \theta \Lambda +  g_L(\theta) \Lambda^2.
+    \]
+    and hence
+    \[
+    \exp(\theta X) \preceq I + \theta X + g_L(\theta) X^2.
+    \]
+    If we take expectations, this inequality is preserved: the expected value of a matrix that is positive definite everywhere is positive definite. Hence
+    \[
+    \EE{\exp(\theta X)} \preceq I + g_L(\theta)\EE{X^2}.
+    \]
+    We can now take logarithms: we have argued earlier that they preserve the positive semidefinite ordering (this is non-trivial!):
+    \[
+    c_X(\theta) = \log \EE{\exp(\theta X)} \preceq \log(I + g_L(\theta)\EE{X^2}).
+    \]
+    And, to finish, we use the matrix version of the inequality that we used in the scalar case, $\log(I+X) \preceq X$, which holds again using operator calculus techniques.
+\end{proof}
+
+\paragraph{Matrix Bernstein's inequality}
+We are now ready to plug this bound for $C_i=c_{\theta}(X_i)$ into our ``master inequality'' Theorem~\ref{thm:master} and the following Corollary~\ref{cor:mastermean}. We obtain the following result.
+\begin{theorem}
+    Let $Y=X_1+\dots+X_s$, where the $X_i$ are Hermitian and independent. Assume that $\EE{X_i}=0$ and $\norm{X_i}\leq L$ (a.s.) for each $i$. Let $\sigma^2 = \norm{\EE{Y^2}} = \norm{\sum \EE{X_i}^2}$. Then, we have
+    \[
+    \PP{\lambda_{\max}(Y)\geq t} \leq e^{-\theta t} n \exp(g_L(\theta) \sigma^2)
+    \]
+    \[
+    \EE{\lambda_{\max}(Y)} \leq \frac{1}{\theta} \left(\log n + g_L(\theta) \sigma^2\right).
+    \]
+\end{theorem}
+Note that the two expressions stated for $\sigma^2$ are equal because the $X_i$ are independent.
+\begin{proof}
+    We have $\norm{C_1 + \dots + C_s} = \norm{c_Y(\theta)} \leq \norm{g_L(\theta) \EE{Y^2}} = g_L(\theta) \sigma^2$. This means that each eigenvalue of $C_1 + \dots + C_s$ is bounded by $g_L(\theta) \sigma^2$, hence $\tr\exp(C_1 + \dots + C_s) \leq n \exp g_L(\theta) \sigma^2$.
+\end{proof}
+Tropp chooses smart values of $\theta$ (namely, $\theta = \frac{t}{\sigma^2+Lt/3}$ in the first inequality, which is the one that obtains the same relation $g(\theta)\sigma^2 = \frac12 t\theta$ as in the Gaussian case, and the exact minimizer in the second inequality) to get the following more explicit results.
+\begin{theorem}
+    Let $Y=X_1+\dots+X_s$, where the $X_i$ are Hermitian and independent. Assume that $\EE{X_i}=0$ and $\norm{X_i}\leq L$ (a.s.) for each $i$. Let $\sigma^2 = \norm{\EE{Y^2}} = \norm{\sum \EE{X_i}^2}$. Then, we have
+    \begin{subequations}
+    \begin{equation}
+        \EE{\lambda_{\max}(Y)} \leq  \left(\sqrt{2\sigma^2 \log n} + \frac13 L \log n\right),
+    \end{equation}
+    \begin{equation}
+        \PP{\lambda_{\max}(Y)\geq t} \leq n \exp\left(\frac{-t^2/2}{\sigma^2+Lt/3}\right).
+    \end{equation}
+    \end{subequations}
+\end{theorem}
+Note that the same results hold trivially for $\lambda_{\min}(Y)$, the minimum eigenvalue, after setting $X_i \gets -X_i$.
+
+\paragraph{The nonsymmetric case} A similar result holds for nonsymmetric matrices.
+\begin{theorem}[Nonsymmetric matrix Bernstein inequality]
+    Let $Y = X_1 + \dots + X_s$, where the $X_i$ are matrix random variables (not necessarily Hermitian, and in general rectangular $m\times n$). Assume that $\EE{X_i}=0$ and $\norm{X_i}\leq L$ (a.s.) for each $i$. Let
+    \[
+    \sigma^2 = \max(\norm{\EE{Y^*Y}}, \norm{\EE{YY^*}}) = \max\left(\norm*{\sum \EE{X_i^*X_i}}, \norm*{\sum \EE{X_iX_i^*}}\right).
+    \]
+    Then,
+    \begin{subequations}
+        \begin{equation}
+            \EE{\norm{Y}} \leq \left(\sqrt{2\sigma^2 \log (m+n)} + \frac13 L \log (m+n)\right)        
+        \end{equation}
+        \begin{equation}
+            \PP{\norm{Y}\geq t} \leq (m+n) \exp\left(\frac{-t^2/2}{\sigma^2+Lt/3}\right)        
+        \end{equation}
+    \end{subequations}
+\end{theorem}
+Note that in general $\norm{\EE{Y^*Y}} \neq \norm{\EE{YY^*}}$: the equality holds without expected values, but it stops holding if we take averages.
+\begin{proof}
+    We just apply the previous bound to the $(m+n)\times (m+n)$ Hermitian matrices
+    \[
+    \hat{X}_i = \begin{bmatrix}
+        0 & X_i\\
+        X_i^* & 0
+    \end{bmatrix}.
+    \]
+    By standard results, one has $\lambda_{\max}(\hat{X}_i) = \norm{X_i}$, and
+    \[
+    \hat{X}_i^2 = \begin{bmatrix}
+        X_i X_i^* & 0\\
+        0 & X_i^*X_i
+    \end{bmatrix},
+    \]
+    so
+    \[
+    \norm*{\EE{\hat{Y}^2}} = \norm*{\begin{bmatrix}
+    \EE{\sum X_i X_i^*} & 0\\
+        0 & \EE{\sum X_i^*X_i}
+    \end{bmatrix}} = \max(\norm{\EE{Y^*Y}}, \norm{\EE{YY^*}}).
+    \]
+\end{proof}
+
+\section{Applications: matrix sampling}
+Suppose you have a matrix that can be written as a sum of very simple summands,
+\[
+A = A_1 + A_2 + \dots + A_d.
+\]
+For instance, $A$ is sparse and each $A_k$ contains a single nonzero. We want to define a random variable $X$ that selects exactly one of these summands. To do this, we take sampling probabilities $p_1,\dots,p_d$ (which must sum to 1) and define $X$ as a random variable that takes the value $p_k^{-1}A_k$ with probability $p_k$. We used the scaling factors $p_k^{-1}$ because in this way
+\[
+\EE{X} = \sum_{k=1}^d p_k \, p_k^{-1} A_k = A.
+\]
+To approximate $A$, we take the mean of a bunch of random variables with this distribution:
+\[
+\overline{X} = \frac{1}{s}(X_1 + \dots + X_s).
+\]
+(Note that this time we have an mean, not a sum.) We want to apply our hard-fought matrix Bernstein inequality to bound the error of this approximation. For this, we need two things: a uniform bound $\norm{X}\leq L$, and the second moment
+\[
+\nu(X) = \max \left(\EE{XX^*}, \EE{X^*X}\right).
+\]
+Then, we can apply the matrix Bernstein inequality we just proved to $Y = s(\overline{X}-A) = \sum_{i=1}^s (X_i-A)$. Assume we have $L$ such that 
+\[
+\norm{X_i-A} \leq 2L \text{ a.s.}, \quad \max\left(\norm*{\sum \EE{(X_i-A)^*(X_i-A)}}, \norm*{\sum \EE{(X_i-A)(X_i-A)^*}}\right) \leq s\sigma^2.
+\]
+(Note that we used $2L$ and $s\sigma^2$ instead of $L$ and $\sigma$; this will give a cleaner form later.)
+Since in our case the $X_i$ are equidistributed, it is enough to assume
+\[
+\norm{X-A} \leq 2L \text{ a.s.}, \quad \max\left(\norm*{\EE{(X-A)^*(X-A)}}, \norm*{\EE{(X-A)(X-A)^*}}\right) \leq \sigma^2.
+\]
+Under these assumptions, we can rewrite the inequalities (remember to replace $L$ by $2L$ and $\sigma$ by $s\sigma$!)
+\[
+\EE{\norm{s(\overline{X}-A)}} \leq \left(\sqrt{2s\sigma^2 \log (m+n)} + \frac13 2L \log (m+n)\right),
+\]
+\[
+\PP{\norm{s(\overline{X}-A)}\geq st} \leq (m+n) \exp\left(\frac{-s^2t^2/2}{s\sigma^2+2Lst/3}\right)
+\]
+or, rearranging
+\begin{subequations}
+    \begin{equation} \label{matrixmontecarlo_mean}
+        \EE{\norm{\overline{X}-A}} \leq \left(\sqrt{\frac{2\sigma^2 \log (m+n)}{s}} + \frac{ 2L \log (m+n)}{3s}\right),        
+    \end{equation}
+    \begin{equation} \label{matrixmontecarlo_tailbound}
+        \PP{\norm{\overline{X}-A}\geq t} \leq (m+n) \exp\left(\frac{-st^2/2}{\sigma^2+2Lt/3}\right).        
+    \end{equation}
+\end{subequations}
+These inequalities match those in Tropp's lecture notes, apart from a couple of subtle differences:
+\begin{itemize}
+    \item Tropp assumes $\norm{X}\leq L$, from which we can get $\norm{X-A}\leq \norm{X}+\norm{A}\leq 2L$.
+    \item Tropp assumes $\norm*{\EE{X^*X}} \leq \sigma^2$ instead of $\norm*{\EE{(X-A)^*(X-A)}} \leq \sigma^2$, and the same for the other product in the max. From this looser assumption we can get $\EE{(X-A)^*(X-A)} = \EE{X^*X} - A^*A \leq \sigma^2 - A^*A \leq \sigma^2$. These looser assumptions are to keep the formulas simpler, but also to get something simpler to estimate, since clearly we do not have access to the exact product $A$ in practice.
+    \item The notes have $st^2$ rather than $st^2/2$ in the numerator of the exponential in~\eqref{matrixmontecarlo_tailbound}. This one is a typo.
+\end{itemize}
+From these inequalities, we can obtain bounds that drive the choice of $s$. Suppose you wish to achieve $\EE{\overline{X}-A} \leq 2\varepsilon$; then it is sufficient to assume that both summands in the RHS of~\eqref{matrixmontecarlo_mean} are smaller than $\varepsilon$, i.e.,
+\[
+s \geq \max\left(\frac{2\sigma^2 \log (m+n)}{\varepsilon^2}, \frac{ 2L \log (m+n)}{3\varepsilon} \right).
+\]
+We get the usual dependence $O(\varepsilon^{-2})$, at least when $\sigma$ is large enough with respect to $L$.
+
+Similarly, if we fix a failure probability $\delta$ and wish to impose that $\PP{\norm{\overline{X}-A}} \leq \delta$, then we need to take
+\[
+s \geq \log \frac{m+n}{\delta} \frac{\sigma^2+2Lt/3}{t^2/2},
+\]
+with a dependence $O(\log \delta^{-1})$ (good) and $O(t^{-2})$ (bad).
+
+\paragraph{Monte Carlo for matrix products}
+Problem: we want to approximate the product of two matrices $C\in\mathbb{R}^{m\times d}, R\in\mathbb{R}^{n\times d}$; here $C,R$ are short-fat, with many short columns ($d\gg \max(m,n)$). We have
+where
+\[
+C = \begin{bmatrix}
+    c_1 & \dots & c_d
+\end{bmatrix}, \quad R = \begin{bmatrix}
+    r_1 & \dots & r_d
+\end{bmatrix}, \quad A = CR^* = A = \sum_{k=1}^d c_k r_k^*.
+\]
+We may assume, up to normalizing, that $\norm{C}=\norm{R}=1$. The intuition is that we do not need all $d$ summands, we can drop some. We set $A_k$ to be the rank-1 matrix $A_k = c_k r_k^*$, set $X_i$ to be iid random variables that takes value $p_k^{-1}A_k$ with probability $p_k$, and take the approximation $\overline{X} = \frac{1}{s}\left(X_1 + \dots + X_s\right)$. One sees that this can only be be a good bound when the columns are somehow balanced in norm: if, on the other hand, all $c_i$ are zero apart from one, then our approximation will be zero most of the time. To measure this, we define the so-called \emph{coherence statistic} (for a matrix with $\norm{C}=1$)
+\[
+\mu(C) = d \max_k \norm{c_k}^2.
+\]
+Extreme cases: when $C$ has only a single column of norm $1$ and the rest are zeros, $\mu(C)=d$. When all columns are equal, $C = c_1 \begin{bmatrix}
+    1 & \dots & 1
+\end{bmatrix}$ has operator norm $\norm{c_1}\sqrt{d}=1$, so we must have $\norm{c_1}^2=\frac{1}{d}$ and hence $\mu(C)=1$. (In general, one can show that $\mu(C)\in [1,d]$; I think Tropp's lecture notes have a typo with $m$ instead of $1$ as the lower bound.)
+
+The first main ingredient for the bound is
+\[
+L = \max_k \norm{p_k^{-1}c_k r_k^*} = d \max_k \norm{c_k}\norm{r_k} \leq d \max_k \norm{c_k} \max_k \norm{r_k} \leq \max(\mu(C),\mu(R)).
+\]
+The last inequality follows from replacing the smaller among $\max_k \norm{c_k}$ and $\max_k \norm{r_k}$ with the larger. The other ingredient is
+\[
+\norm{\EE{XX^*}} = \norm*{\sum_k p_k (p_k^{-1}c_kr_k^*) (p_k^{-1}r_kc_k^*)} = \norm*{\sum_k d \norm{r_k}^2c_kc_k^*} \leq d \max \norm{r_k}^2 \norm{CC^*} = \mu(R).
+\]
+Analogously, we get $\norm{\EE{XX^*}} \leq \mu(C)$ and $\sigma^2 \leq \max(\mu(C),\mu(R))$. Thus we need to select
+\[
+s \geq \max\left(\frac{1}{\varepsilon^2},\frac{1}{3\varepsilon}\right) \max(\mu(C),\mu(R))\log(m+n)
+\]
+to have $\norm{\overline{X}-CR^*}\leq 2\varepsilon$.
+
+It is nice that these are bounds in norm-2, because so we can bound for instance $\abs{\sigma_k(\overline{X})-\sigma_k(A)} \leq 2\varepsilon$, or $\abs{\tr \overline{X}-\tr A} \leq 2\varepsilon$. Bounds in the Frobenius norm are simpler to obtain, but much more loose.
+
+\paragraph{Importance sampling} Choosing uniform sampling probabilities $p_k = \frac{1}{d}$ is rather crude, especially if the column norms differ by much; we can do better. We set
+\[
+p_k = \frac{\norm{c_k}^2+\norm{r_k}^2}{\norm{C}_F^2 +\norm{R}_F^2}, \quad k=1,\dots,d.
+\]
+Note that these weights sum to 1. Also note that it is costly to compute the $p_k$, which we need to do to sample from the distribution: essentially you need to iterate over the matrix to compute the $p_k$.
+
+The idea behind this choice is to weigh more terms with a larger $c_k,r_k$; but the specific form is also chosen to make the following computations more convenient.
+
+Our bounds this time will be in terms of the so-called \emph{stable rank}, i.e.,
+\[
+\srank(C) = \frac{\norm{C}_F^2}{\norm{C}^2} = \frac{\sigma_1^2 + \dots + \sigma_{\min}^2}{\sigma_1^2}.
+\]
+It is called ``stable'' because it is stable under perturbations: $\abs{\sigma_k(A+E) - \sigma_k(A)} \leq \norm{E}$. It also follows from its expression in terms of the singular values that the stable rank is always between $1$ (when $C$ is rank-1, or very close to 1 when it is close to rank-1) and $\rk C$ (when all the nonzero singular values are equal, for instance if $C$ is a multiple of an orthogonal matrix or orthogonal projector). We also have the bound (assuming $\norm{C}=1$)
+\[
+\srank(C) = \sum_{k=1}^d \norm{c_k}^2 \leq d \max\norm{c_k}^2  = \mu(C).
+\]
+By GM-QM we have
+\[
+L = \max p_k^{-1}\norm{c_kr_k^*} \leq \frac{\norm{C}_F^2+\norm{R}_F^2 \norm{c_k}\norm{r_k}}{\norm{c_k}^2+\norm{r_k}^2} \leq \frac{1}{2} (\norm{C}_F^2+\norm{R}_F^2) = \frac{1}{2}(\srank(C)+\srank(R)),
+\]
+since we have imposed $\norm{C}=\norm{R}=1$. Also,
+\begin{align*}
+\norm*{\EE{XX^*}} &= \norm*{\sum_k p_k p_k^{-2}cr^* rc_k^*} 
+\\&= \norm*{\sum_k c_k c_k^*\underbrace{\frac{\norm{r_k}^2}{\norm{r_k}^2+\norm{c_k}^2}}_{\leq 1}(\norm{C}_F^2+\norm{R}_F^2)} 
+\\&\leq \norm{CC^*}(\norm{C}_F^2+\norm{R}_F^2) = \srank(C)+\srank(R)
+\end{align*}
+and the same bound holds for $\norm*{\EE{X^*X}}$. So this time we have to select
+\[
+s \geq \max\left(\frac{1}{\varepsilon^2},\frac{1}{3\varepsilon}\right)(\srank(C)+\srank(R))\log(m+n),
+\]
+to have $\norm{\overline{X}-CR^*}\leq 2\varepsilon$. This bound is at most a factor 2 worse than the bound for equal sampling probabilities, and potentially much better.
+
+\section{Matlab examples}
+We test the case when $C=R$, which is somewhat more frequent: it comes from kernel matrix approximation in certain big-data applications.
+\begin{lstlisting}
+m = 10;
+n = 10;
+d = 1000000;
+s = 1000;
+
+C = rand(m, d);
+R = C; % in this way, ||A||=1
+C = C / norm(C);
+R = R / norm(R);
+A = C*R';
+
+% uniform sampling
+muC = d*max(vecnorm(C))
+muR = d*max(vecnorm(R))
+
+w = 1/d*ones(1,d);
+sample = randsample(d, s, true, w);
+Xbar = 1/s * C(:,sample) * diag(1./ w(sample)) * R(:,sample)';
+
+par = max(muC, muR);
+avgerrorbound = sqrt(2*par*log(m+n)/s) + 2*par*log(m+n)/(3*s)
+error = norm(A-Xbar)
+
+
+% importance sampling
+srankC = norm(C,'fro')^2
+srankR = norm(R,'fro')^2
+
+w = (vecnorm(C).^2 + vecnorm(R).^2) / (norm(C,'fro')^2 + norm(R,'fro')^2);
+assert(isapprox(sum(w), 1));
+sample = randsample(d, s, true, w);
+Xbar = 1/s * C(:,sample) * diag(1./ w(sample)) * R(:,sample)';
+
+par = srankC + srankR;
+avgerrorbound = sqrt(2*par*log(m+n)/s) + 2*par*log(m+n)/(3*s)
+error = norm(A-Xbar)
+
+\end{lstlisting}
+
+\section{Sparsification}
+Another interesting application is finding sparse (or sparser) approximations of a matrix $A\in\mathbb{R}^{m\times n}$. We assume for simplicity that $A$ is full, and take the $A_k$ to be of the form $a_{ij}E_{ij}$, i.e., matrices with only one nonzero entry from $A$. We take the average of $s$ of them to construct a sparse approximation of $A$. Let us analyze this application. As above, we only need to bound two quantities, $L$ and $\sigma^2$.
+
+We take a non-obvious sampling distribution
+\[
+p_{ij} = \frac12 \left(\frac{\abs{a_{ij}}^2}{\norm{A}_F^2} + \frac{\abs{a_{ij}}}{\norm{A}_{\ell_1}} \right),
+\]
+where $\norm{A}_{\ell_1} = \sum \abs{a_{ij}}$. This nontrivial choice is a smart one, because it allows us to ``control'' both $\abs{a_{ij}}$ and $\abs{a_{ij}}^2$ at the same time in our bounds. Namely, we can bound
+\[
+p_{ij} \geq \frac12\frac{\abs{a_{ij}}^2}{\norm{A}_F^2}  \iff \frac{\abs{a_{ij}}^2}{p_{ij}} \leq 2\norm{A}_F^2,
+\]
+and
+\[
+p_{ij} \geq \frac12\frac{\abs{a_{ij}}}{\norm{A}_{\ell_1}}  \iff \frac{\abs{a_{ij}}}{p_{ij}} \leq 2\norm{A}_{\ell_1}.
+\]
+This is precisely what we need in our bounds:
+\[
+L = \max_{ij} \norm{p_{ij}^{-1} a_{ij} E_{ij}} = \max_{ij} \frac{\abs{a_{ij}}}{p_{ij}} \leq 2\norm{A}_{\ell_1},
+\]
+and
+\[
+\norm*{\EE{XX^*}} = \norm*{\sum_{ij} \frac{1}{p_{ij}} (a_{ij}E_{ij})(a_{ij}E_{ij}^*)} = \norm*{\sum_{ij} \frac{\abs{a_{ij}}^2}{p_{ij}} E_{ii} } \leq 2\norm{A}_F^2 \norm*{\sum_{ij} E_{ii}} = 2\norm{A}_F^2 m,
+\]
+and analogously for $\norm*{\EE{X^*X}}$, giving $\sigma^2 \leq \norm{A}_F^2 \max(m,n)$.
+
+\section{Matlab experiments on sparsification}
+To get useful bounds, we cannot just take $A$ with normally distributed entries, since those typically have very large Frobenius and $\ell_1$ norm. We should rather look for something with a more 'peaked' distribution.
+\begin{lstlisting}
+m = 1000;
+n = 1000;
+s = nnz(A)/10;
+
+% A = randn(m,n); % bad distribution for this example
+% S = diag(logspace(-1,-16,1000));
+% [U,~] = qr(randn(m));
+% [V,~] = qr(randn(n));
+% A = U*S*V';
+
+% TODO: find a better A
+
+A = A / norm(A);
+
+w = 1/2*(abs(A).^2 / norm(A,'fro')^2 + abs(A) / sum(abs(A(:))));
+sample = randsample(m*n, s, true, w(:));
+XIJ = A(sample) ./ w(sample);
+[I,J] = ind2sub(size(A), sample);
+Xbar = sparse(I, J, XIJ, m, n) / s;
+
+sigmabound = 2*norm(A,'fro')^2*max(m,n)
+Lbound = 2*sum(abs(A(:)))
+
+avgerrorbound = sqrt(2*sigmabound*log(m+n)/s) + 2*Lbound*log(m+n)/(3*s)
+error = norm(A-Xbar)    
+\end{lstlisting}
+
+\section{Matrix multiplicative Chernoff inequality}
+There is a different inequality that is also called ``Chernoff inequality'', and that we can generalize to matrices. Again, we start from a scalar bound on the mgf that holds when a random variable $X$ is bounded; in this case we assume $X\in [0,1]$. Since the exponential is convex, it lies below its secant line in $0$ and $1$:
+\[
+e^{\theta x} \leq 1 + (e^{\theta}-1)x.
+\]
+Passing to means and using the easy inequality $1 + x \leq \exp(x)$, we get
+\[
+\EE{e^{\theta x}} \leq 1 + (e^{\theta}-1)\EE{x} \leq \exp((e^{\theta}-1)\EE{x}).
+\]
+All these are one-variable inequalities, so they pass to matrices ``by operator calculus'': when $X$ is a symmetric matrix random variable with all its eigenvalues in $[0,1]$
+\[
+\EE{\exp(\theta X)} \preceq I + (e^{\theta}-1)\EE{X} \preceq \exp((e^{\theta}-1)\EE{X}).
+\]
+This is a useful bound that only relies on the mean of $X$, not on its variance. We plug it into our master inequalities to get the following result.
+\begin{theorem}
+    Let $Y=X_1+\dots+X_s$, where the $X_k$ are $n\times n$ Hermitian, independent, and with eigenvalues in $[0,1]$.
+    \[
+    \PP{\lambda_{\max}(Y) \geq t} \leq e^{-\theta t} \tr \exp \left(\sum (e^{\theta}-1)\EE{X_k}\right).
+    \]
+\end{theorem}
+We can still rearrange the formulation. Let $\mu_{\max} = \lambda_{\max}(\EE{Y})$, and replace $t$ with $(1+t)\mu_{\max}$, so that we can measure a sort of ``relative deviation'' $t$ of $\lambda_{\max}(Y)$ from $\mu_{\max}$. The statement becomes
+\[
+    \PP{\lambda_{\max}(Y) \geq (1+t)\mu_{\max}} \leq e^{-\theta (1+t)\mu_{\max}} \tr \exp \left(\sum (e^{\theta}-1)\EE{X_k}\right).
+\]
+Bounding $\tr(A) \leq n\lambda_{\max}(A)$, we get
+\[
+    \PP{\lambda_{\max}(Y) \geq (1+t)\mu_{\max}} \leq n \exp \left(-\theta (1+t)\mu_{\max} + (e^{\theta}-1)\mu_{\max} \right).
+\]
+The minimum of $-\theta(1+t) + e^\theta-1$ is achieved by $\theta = \log(1+t)$; plugging this value in we get
+\[
+    \PP{\lambda_{\max}(Y) \geq (1+t)\mu_{\max}} \leq n \exp \left(\left(t-(1+t)\log(1+t)\right)\mu_{\max} \right) = n\left(\frac{e^t}{(1+t)^{1+t}}\right)^{\mu_{\max}}.
+\]
+This bound with a very peculiar function $(1+t)^{1+t}$ is known as (the matrix form of) the ``multiplicative Chernoff inequality''.
+
+A similar argument, starting from the Chernoff bound with $\theta < 0$, gives
+\begin{equation} \label{lowerchernoff}
+    \PP{\lambda_{\min}(Y) \leq (1-t)\mu_{\min}} \leq  n\left(\frac{e^{-t}}{(1-t)^{1-t}}\right)^{\mu_{\min}}, \quad t \in (0,1).
+\end{equation}
+
+\section{Application: connectivity of Erdős--Rényi graphs}
+
+An Erdős--Rényi graph $G(n,p)$ is a graph on $n$ vertices, in which each edge is present with probability $p$ (independently from all other edges).
+
+Its Laplacian $\Delta$ is the sum of $\binom{n}{2}$ random matrices
+\[
+\Delta = \sum_{i<j} X_{ij},
+\]
+where $X_{ij}$ equals the matrix $E_{ii}+E_{jj}-E_{ij}-E_{ji}$ with probability $p$, and $0$ with probability $1-p$.
+
+The Laplacian of a graph $G$ always has a zero eigenvalue with eigenvector $e$ (the vector of all ones), and it has a second zero eigenvalue if and only if the graph is disconnected\footnote{We can give a self-contained proof of this fact from graph theory by noting that the identity $x^*\Delta x = \sum_{i<j} A_{ij}(x_i-x_j)^2$ holds for every vector $x$: hence $\Delta$ is positive semidefinite, and $\Delta x=0$ if and only if the vector $x$ represents a function of the vertices that is constant along each edge.}.
+
+In this application we need a bound on the second eigenvalue rather than the first, which is zero: we can solve this issue by considering not $Y=\Delta$, but $Y = \frac{1}{2}C^*\Delta C$, where $C$ is an orthonormal basis of $e^{\perp}$. We also introduced a factor $\frac12$, so that $\norm{\frac12 C^*X_{ij}C}\leq \frac12 \norm{X_{ij}} \leq 1$ almost surely. In this way the eigenvalues of $\frac12 C^*X_{ij}C$ are indeed in $[0,1]$, as we need to apply the multiplicative Chernoff inequality.
+
+The other quantity we need is the average
+\[
+\EE{Y} = \sum_{i<j} \frac12 p C^* (E_{ii}+E_{jj}-E_{ij}-E_{ji}) C = \frac12 p C^*(nI - ee^T)C = \frac12 p nI_{n-1}.
+\]
+In the computation, we used the fact that each diagonal summand $E_{ii}$ appears in the sum in $n-1$ pairs $(i,j)$, and each off-diagonal $E_{ij}$ appears only once, so the sum between the two $C$s is the matrix
+\[
+\sum_{i<j} (E_{ii}+E_{jj}-E_{ij}-E_{ji}) =
+\begin{bmatrix}
+    n-1 & 1 & \dots & 1\\
+    1 & n-1 & \dots & 1\\
+    \vdots & \ddots & \ddots & \vdots\\
+    1 & \dots & 1 & n-1
+\end{bmatrix} = nI - ee^T.
+\]
+In particular, $\mu_{\min} = \mu_{\max} = pn/2$. We plug these quantities into~\eqref{lowerchernoff}, to get
+\[
+\PP{\lambda_{\min}(Y) \leq (1-t)pn/2} \leq (n-1)\left(\frac{e^{-t}}{(1-t)^{1-t}}\right)^{pn/2}
+\]
+If we let $t \to 1$, then $(1-t)^{1-t}\to 1$ and
+\[
+\PP{\text{$G(n,p)$ disconnected}} = \PP{\lambda_{\min}(Y) \leq 0} \leq (n-1)e^{-pn/2}.
+\]
+If we fix a probability $\delta$ to have in the RHS, we get that $G(n,p)$ is connected with probability $\geq 1-\delta$ when
+\[
+p \geq \frac{2}{n}\log\frac{n-1}{\delta}.
+\]
+There is a 1960 paper by Erdős and Rényi that studies the properties of this graph in detail; they show that the probability of connectedness starts growing sharply around $p \approx \frac{\log n}{n}$. So we are capturing the right order of magnitude in $n$ here.
+
+\chapter{Randomized algorithms for least-squares problems}
+
+In this chapter, we use random embeddings to solve overdetermined linear least-squares problems $\min \|Ax-b\|$, $A\in\mathbb{R}^{m\times n}$, $b\in\mathbb{R}^m$. We assume that $m\gg n$, often exponentially larger, and that $n$ is also large-ish. There are many such problems in machine learning and data analysis, since $m$ is the ``big'' amount of data, and $n$ is the number of features.
+
+Classical direct algorithms are the normal equations $(A^*A)x=A^*b$, QR, SVD. The normal equations are the cheapest, requiring only $\sim mn^2$, or ``half a matrix product'', since $A^*A$ is symmetric, but they can also be horribly unstable since $\kappa(A^*A)=\kappa(A)^2$ can be huge. (Thin) QR costs twice as much, $\sim 2mn^2$, or more or less the cost of a (dense) matrix product. This is already a very competitive baseline: if our sketching algorithms want to do better than QR, they have to cost less than a matrix product. This picture is a little simplified, since in practice a dense matrix product is easier to parallelize than QR factorization, but it gives us a complexity estimate. For a problem with $m\gg n$, SVD costs more or less as much as QR, since to compute a tall-thin SVD in practice one starts by computing $A=QR$ and then follows it up with the $O(n^3)$ SVD of $R\in\mathbb{R}^{n\times n}$. It has some theoretical advantages over vanilla QR, since for instance SVD can detect when $A$ is close to singular, while QR cannot: there are examples of matrices $A$ where $\sigma_{\min}(A)$ is small but $\operatorname{diag}(R)$ is large; search e.g. the Kahan matrix.
+
+\section{One-shot sketch and solve}
+The simplest algorithm that we can think of is computing $x_S = \min \norm{SAx-Sb}$, where $S$ is a $d$-dimensional $\varepsilon$-embedding of $\operatorname{Im} \begin{bmatrix}
+    A & b
+\end{bmatrix}$.
+We need $d \geq n$, so that this reduced problem is still an overdetermined least-squares problem.
+
+To apply this algorithm, we first need to compute an embedding of the $n+1$ columns of $\begin{bmatrix}
+    A & b
+\end{bmatrix}$. We already see that a Gaussian embedding would not be competitive with QR, since it would cost $\sim 2mnd \geq 2mn^2$ to compute. But with a more sophisticated sketch such as SRHT we reduce the cost to $O(mn\log d)$ time, which is better.
+
+Then, we compute $x_S$ with a direct algorithm for the $d\times n$ sketched least-squares problem, with cost $O(dn^2)$, and we are done, for a total cost of $O(mn\log d + dn^2)$ floating point operations.
+
+We can show that $x_S$ gives us a value of the quadratic objective function close to the optimal one.
+\begin{theorem}
+    Let $x_S$ computed as above, where $S$ is a $\varepsilon$-embedding of $\operatorname{Im} \begin{bmatrix}
+    A & b
+\end{bmatrix}$. Then,
+    \[
+    \norm{Ax_S-b}^2 \leq \frac{1+\varepsilon}{1-\varepsilon} \norm{Ax_*-b}^2.
+    \]
+\end{theorem}
+\begin{proof}
+    We can write
+    \[
+    (1-\varepsilon)\norm{Ax_S-b}^2 \leq \norm{SAx_S-Sb}^2 \leq \norm{SAx_*-Sb}^2 \leq (1+\varepsilon)\norm{Ax_*-b}^2,
+    \]
+    where we have used the embedding property, and the fact that $x_S$ solves the sketched minimization problem.
+\end{proof}
+Note that $\frac{1+\varepsilon}{1-\varepsilon} = 1 + 2\varepsilon + O(\varepsilon^2)$, so this result shows that we are within a distance $\approx 2\varepsilon$ of the optimum. This bound does \emph{not} guarantee that $x_S$ is close to $x_*$: if the least-squares problem is ill-conditioned, we are minimizing a function that is very flat along certain directions, and a perturbation by $\varepsilon$ can change the value of the minimum by a large amount. But in many practical cases, we do not want to approximate $x_*$, but rather only find a ``good enough'' $x$, and this method provides it.
+
+However, this method scales very badly with $\varepsilon$: since we need to choose $d \sim \frac{1}{\varepsilon^2}n\log n$ to ensure that $S$ is an $\varepsilon$-embedding with high probability, the computational cost includes the term
+\[
+O(\frac{1}{\varepsilon^2} n^3\log n),
+\]
+which is problematically high.
+
+\section{Iterative sketching}
+A better idea is combining a rougher sketching with an iterative refinement of the solution; in this way, we do not have to pay the steep cost $\frac{1}{\varepsilon^2}$ to get accuracy $\varepsilon$, but instead we make several iterations, each with a smaller cost. Here, we use a moderate number $\delta$ (e.g., $\delta = \frac{1}{4}$) for the ``distortion'' of our embedding, and reserve the letter $\varepsilon$ for the desired accuracy, so that we can compare with the previous algorithm which reached a relative error $\varepsilon$ on the objective function.
+
+Iterative refinement works as follows. We set $x_0 = 0$, and $r_0 = A^*(b - Ax_0) = A^*b$. Instead of solving exactly the system $(A^*A)x = r_0$, we solve it approximately using a sketch, computing $x_1$. Then, we try to compute a correction $u$ such that $A^*A(x_1+u) = A^*b$, i.e., we solve $A^*Au = A^*(b-Ax_1) =: r_1$. But we solve this system once again approximately, computing $x_2 = x_1 + u$, and so on.
+
+For the process to converge to the correct solution, it is necessary that we compute residuals exactly, i.e., the residuals $A^*(b-Ax_k)$ must be computed exactly, not with a sketch. (Otherwise the method would converge to the solution of the sketched problem.)
+
+Hence, in this method we do not replace $b$ with a sketch $Sb$, but only $A$ with a sketch $SA$:
+\begin{enumerate}
+    \item Compute a sketch $SA$;
+    \item Set $x_0=0$;
+    \item For $k=0,1,2,\dots,$
+    \begin{enumerate}
+        \item Compute $r_k = A^*(b-Ax_k)$;
+        \item Compute $x_k = x_{k-1} + ((SA^*)(SA))^{-1}((A)^*r_k)$.
+    \end{enumerate}    
+\end{enumerate}
+
+% We want to bound the computed value of $\norm{Ax_1-b}^2$. We recall that we can write $b = b_{/\!\!/} + b_{\perp}$, an orthogonal decomposition into $b_{/\!\!/} \in \operatorname{Im} A$ and $b_{\perp}$ which is orthogonal to $\operatorname{Im}(A)$. Then we have $\norm{b}^2 = \norm{b_{/\!\!/}}^2 + \norm{b_{\perp}}^2$ and $A^*b = A^*b_{/\!\!/}$, so the problem decomposes into
+% \[
+% \norm{Ax-b}^2 = \norm{Ax}^2 - 2b^*Ax + \norm{b}^2 = \norm{Ax}^2 - 2b_{/\!\!/}^*Ax + \norm{b_{/\!\!/}}^2 + \norm{b_{\perp}}^2 = \norm{Ax-b_{/\!\!/}}^2 + \norm{b_{\perp}}^2,
+% \]
+% i.e., a component in the image of $A$, where one can attain the exact solution $Ax_* = b_{/\!\!/}$, and an ``unavoidable'' residual $\norm{b_{\perp}}^2$, which is equal to the minimum. We focus on the first problem, replacing $b$ with $b_{/\!\!/}$, and we 
+% mimic the arguments in the sketch-and-solve method:
+% \begin{align*}
+%     (1-\delta) \norm{Ax_1}^2 - 2x_1^*(A^*b_{/\!\!/}) + \norm{b_{/\!\!/}}^2 &\leq \norm{SAx_1}^2 - 2x_1^*(A^*b_{/\!\!/}) + \norm{b_{/\!\!/}}^2\\
+%             &= \min_x \norm{SAx}^2 - 2x^*(A^*b_{/\!\!/}) + \norm{b_{/\!\!/}}^2\\
+%             &\leq \norm{SAx_*}^2 - 2x_*^*(A^*b_{/\!\!/}) + \norm{b_{/\!\!/}}^2\\
+%             &\leq (1+\delta)\norm{Ax_*}^2 - 2x_*^*(A^*b_{/\!\!/}) + \norm{b_{/\!\!/}}^2\\
+%             &= \delta \norm{Ax_*}^2.
+% \end{align*}
+% Rearranging, we get
+% \[
+% \norm{Ax_1 - b_{/\!\!/}}^2 \leq \delta \left(\norm{Ax_1}^2 + \norm{Ax_*}^2\right). 
+% \]
+% Clearly $Ax_* = b_{/\!\!/}$, and to bound the other term we can use the triangle inequality
+% \[
+% \norm{Ax_1}^2 \leq \left(\norm{Ax_1 - b_{/\!\!/}} + \norm{b_{/\!\!/}}\right)^2 \leq 2 \left(\norm{Ax_1 - b_{/\!\!/}}^2 + \norm{b_{/\!\!/}}^2 \right).
+% \]
+% TODO: Tropp gets a tighter result. To get that, we should not use the triangle inequality, but rather solve the quadratic
+% inequality to get a bound on \norm{Ax_1 - b_{/\!\!/}}
+
+The analysis of this iterative sketching algorithm is technical and not too interesting; we get that $\norm{Ax_k-b}^2$ differs from the optimal value $\norm{Ax_*-b}^2$ by $(3\delta)^k \norm{b_{/\!\!/}}^2$ (this is the constant in Tropp's notes, but it can be improved with some care).
+
+It is interesting to understand why $b_{/\!\!/}$ shows up and what are its consequences. We recall that we can write $b = b_{/\!\!/} + b_{\perp}$, an orthogonal decomposition into $b_{/\!\!/} \in \operatorname{Im} A$ and $b_{\perp}$ which is orthogonal to $\operatorname{Im}(A)$. Then we have $\norm{b}^2 = \norm{b_{/\!\!/}}^2 + \norm{b_{\perp}}^2$ and $A^*b = A^*b_{/\!\!/}$, so the problem decomposes into
+\[
+\norm{Ax-b}^2 = \norm{Ax}^2 - 2b^*Ax + \norm{b}^2 = \norm{Ax}^2 - 2b_{/\!\!/}^*Ax + \norm{b_{/\!\!/}}^2 + \norm{b_{\perp}}^2 = \norm{Ax-b_{/\!\!/}}^2 + \norm{b_{\perp}}^2,
+\]
+i.e., a component in the image of $A$, where one can attain the exact solution $Ax_* = b_{/\!\!/}$, and an ``unavoidable'' residual $\norm{b_{\perp}}^2$, which is equal to the minimum. The algorithm `sees' $b$ only through $A^*b = A^*b_{/\!\!/}$, so we perform all our work on the first component, trying to drive it to zero, while the additional summand $\norm{b_{\perp}}^2$ stays there.
+
+However, the error threshold that we must reach depends on the second component: to have a relative error of $\varepsilon$ on the optimum, we need
+\[
+(3\delta)^k \norm{b_{/\!\!/}}^2 \leq \varepsilon \norm{Ax_*-b}^2 = \varepsilon \norm{b_{\perp}}^2,
+\]
+hence $k \geq \log \frac{\norm{b_{/\!\!/}}^2}{\varepsilon \norm{b_{\perp}}^2} / \log \frac{1}{3\delta}$.
+
+The total cost of the algorithm is $O\left(mn\log n + n^3\log n + mn \log \frac{\norm{b_{/\!\!/}}^2}{\varepsilon \norm{b_{\perp}}^2}\right)$: we pay the cost to compute and factorize $SA$ once, and then iterate. We have a very mild dependence $\sim \log \varepsilon^{-1}$, and this is a big advantage compared to the one-shot version. Moreover, the $\delta$ we obtain in practice is an upper bound (with high probability) on the distorsion; if the real distorsion is smaller, then the method converges faster and the true computational cost is smaller. With one-shot sketch-and-solve, instead, the computational cost always scaled with $\delta^{-2}\approx \varepsilon^{-2}$, even if that is an overshoot.
+
+There is a different, better version of this iterative refinement procedure that is more grounded in solid linear algebra ideas, though: using the sketch as a preconditioner. Indeed, we se that iterative refinement can be interpreted as a preconditioned Krylov method: the iterate $x_{k+1}$ belongs to $\mathcal{K}_{k-1}(P^{-1}A, P^{-1}A^*b)$ (right preconditioning), where $P = (SA^*)(SA)$.
+
+There is another algorithm, which uses the sketch $SA$ essentially as a preconditioner; it is known as \emph{Blendenpik} (from ``blend'' and ``preconditioned iterative Krylov'').
+\section{Sketch-and-precondition}
+The simpler classical iterative algorithm is conjugate gradient. It relies on the reformulation
+\[
+    \min \|Ax-b\|^2 = \min x^*A^*Ax -2b^*Ax + b^*b, \quad x_* = (A^*A)^{-1} (A^*b).
+\]
+It is a Krylov subspace algorithm disguised as an optimization algorithm (or viceversa). At each step, we generate a new search direction $p_k$, by taking the residual $r_k = A^*b-A^*Ax_k = A^*(b-Ax_k)$ and computing $p_k = r_k + \beta p_{k-1}$, with $\beta$ chosen such that $p_{k-1}^*A^*Ap_k=0$. Then we minimize over this direction and compute $x_{k+1} = x_k + \alpha p_k$, where $\alpha$ is chosen to minimize the quadratic objective function.
+
+CG for a least-squares problem can be made more stable by rearranging it to make sure we never work directly with $A^*A$: computing a residual as $A^*(b-Ax_k)$ rather than $A^*b-A^*Ax_k$ has better stability properties. (This computation not exactly the one that happens in CG, since residuals are not computed using this formula but updated at each step, but it gives us an idea of the kind of rearrangement that we have to make.) The resulting algorithm is called CGLS. The cost of CGLS is essentially that of a matrix-vector product with $A$ and one with $A^*$ at each step. The number of steps required by CG can be bounded using the relation
+\begin{equation} \label{CGLSerror}
+    \norm{A(x_k-x_*)} \leq 2\left(\frac{\kappa(A)-1}{\kappa(A)+1}\right)^k \norm{A(x_0-x_*)}.    
+\end{equation}
+Note that $\frac{\kappa(A)-1}{\kappa(A)+1} = 1 - \frac{2}{\kappa(A)} + O(\kappa(A)^{-2})$, so this the convergence speed depends on $\kappa(A)^{-1}$. (One can find better bounds using polynomial approximation, but this one will do.) If $\kappa(A)$ is small, CG can be faster than a direct method, even for dense problems.
+
+CG can be accelerated using a preconditioner. In practice, we are given a matrix $R$ for which it is simple to solve linear systems (for instance triangular). Then, we solve the problem
+\[
+\min \norm{\underbrace{(AR^{-1})}_{:=\hat{A}}\underbrace{(Rx)}_{:=\hat{x}}-b}
+\]
+instead of the original one, and recover $x=R^{-1}\hat{x}$ at the end. If $\kappa(AR^{-1}) \ll \kappa(A)$, this modified problem requires fewer iterations.
+
+Here, we shall use the Cholesky factor $R$ such that $R^*R = (SA)^{-1}(SA)$. To check its effectiveness as a preconditioner, we compute the condition number of the preconditioned matrix $G = R^{-*}A^*AR^{-1}$. Having distorsion $\delta$ on $\operatorname{Im} A$ means that
+\[
+(1-\delta)\norm{Az}^2 \leq \norm{SAz}^2 \leq (1+\delta)\norm{Az}^2 \quad \forall z,
+\]
+i.e.,
+\[
+(1-\delta) A^*A \preceq R^*R \preceq (1+\delta) A^*A
+\]
+or
+\[
+(1-\delta) I \preceq G \preceq (1+\delta I),
+\]
+i.e.,
+\[
+\sigma_{\min}(G^*G) \geq 1-\delta, \quad \sigma_{\max}(G^*G) \geq 1+\delta.
+\]
+If we take for instance $\delta = 1/4$, we get $\kappa(G) \leq \frac{5}{3}$. We specialize the error bound~\eqref{CGLSerror} to our problem: with $x_0=0$, $\hat{A}\hat{x}_* = Ax_* = b_{/\!\!/}$, $\norm{A(x_k-x_*)}^2  = \norm{Ax_k-b_{/\!\!/}}^2 = \norm{Ax_k-b}^2 - \norm{b_\perp}^2 = \norm{Ax_k-b}^2 - \norm{Ax_*-b}^2$ we get
+\[
+\norm{Ax_k-b}^2 - \norm{Ax_*-b}^2 \leq 4\tau^{k} \norm{b_{/\!\!/}}^2,
+\]
+i.e., a bound similar to the one for iterative preconditioning, with a better convergence rate
+\[
+\tau = \left(\frac{\frac{\sqrt{5}}{\sqrt{3}}-1}{\frac{\sqrt{5}}{\sqrt{3}}+1}\right)^2 \approx 0.016.
+\]
+The cost of this algorithm is the same as the one for iterative refinement: $O\left(mn\log n + n^3\log n + mn \log \frac{\norm{b_{/\!\!/}}^2}{\varepsilon \norm{b_{\perp}}^2}\right)$, to reach a relative error $\varepsilon$ on the value of the minimum: the first term accounts for forming the sketch, the second for factorizing it and computing $R$, and the third is the cost $O(mn)$ per step, which can be reduced to $O(nnz(A))$ per step for both algorithms.
+
+\section{Matlab examples}
+\begin{lstlisting}
+%% set up experiment
+rng(0);
+m = 2^15;
+n = 100;
+failprob = 1/100;
+distorsion_bound = 1/4; % very large
+% less than what the theory predicts, we'll need to skimp
+% so that everything fits in memory!
+d = ceil((n + log(1/failprob)) / distorsion_bound^2)
+
+U = orth(randn(m,n));
+A = U * gallery('randsvd', n, 1000); 
+b = randn(m, 1);
+
+tic
+x_exact = A \ b;
+full_time = toc
+objective_exact = norm(A*x_exact - b)^2
+
+%% Gaussian embedding
+rng(1);
+% we assume we already precomputed the RNG part 
+S = 1/sqrt(d)*randn(d,m);
+
+tic
+x_oneshot = (S*A) \ (S*b);
+oneshot_time = toc
+
+objective_oneshot = norm(A*x_oneshot - b)^2
+
+%% compute true distortion of the embedding
+
+embed_sv = svd(S*orth(A));
+epsilon_right = max(embed_sv)-1;
+epsilon_left = 1 - min(embed_sv);
+true_distorsion = max(epsilon_right, epsilon_left)
+
+%% SRHT embedding
+rng(2);
+% there is an additional sqrt(m) here 
+% because Matlab's fwht does not scale by sqrt(m), so we compensate here
+e = m * sqrt(1/d) * randsample([-1,1], m, true)'; 
+random_entries = randsample(m, d, false);
+Ab = [A b];
+tic
+% warning: fwht is very slow in Matlab, try dct instead
+HEA = fwht(e .* Ab);
+SAb = HEA(random_entries, :);
+x_srht = SAb(:, 1:end-1) \ SAb(:, end);
+srht_time = toc
+% probably not competitive with these values and the full srht
+
+objective_srht = norm(A*x_srht - b)^2
+
+%% compute true distortion of the SRHT embedding
+R = qr(Ab, 0);
+embed_sv = svd(SAb / R);
+epsilon_right = max(embed_sv)-1;
+epsilon_left = 1 - min(embed_sv);
+true_distorsion = max(epsilon_right, epsilon_left)
+
+
+%% CGLS version
+rng(2);
+e = randsample([-1,1], m, true)';
+random_entries = randsample(m, d, false);
+tic
+% warning: fwht is very slow in Matlab, try dct instead
+HEA = fwht(e .* A);
+SA = HEA(random_entries, :); % we can skip the norm. factor
+R = qr(SA, 0);
+time_precond = toc
+x_lsqr = lsqr(A, b, [], [], [], R);
+objective_lsqr = norm(A*x_lsqr - b)^2    
+\end{lstlisting}
+
+\chapter{Randomized SVD}
+
+\section{Some applications}
+One Of the classical applications of SVD is approximating a matrix with a low-rank one. For instance, this is useful in data science. Suppose you have a series of ``data'' (they could be anything, for instance image pixels) arranged in columns, you get a matrix
+\[
+X = \begin{bmatrix}
+    x_1 & x_2 & \dots & x_m
+\end{bmatrix} \in \mathbb{R}^{n\times m}
+\]
+(we assume $m\geq n$). If you compute an SVD of $X$, truncated to rank $k$, $X \approx U_1 \Sigma_1 V_1^T$, then you can get an approximation
+\[
+x_j = \sum_{\ell=1}^k u_\ell C_{ij}, \quad C = \Sigma_1 V_1^T.
+\]
+This lets you decompose (approximately) each $x_j$ into a linear combination of the first $k$ ``principal components'' $u_{\ell}$. Often one can attribute practical meaning to these components; for instance, in text analysis, if $x_{ij}$ is the frequency of word $i$ in document $j$, then the $u_{\ell}$ represent ``topics''. This technique is used widely, whenever we can get away with using a linear model.
+
+A related application from a different area is the so-called \emph{proper orthogonal decomposition}, which can be used as a model reduction technique. As a sample problem, suppose you have a vector-valued $ODE$
+\[
+\frac{d}{dt}\, x(t) = f(x, t; \omega), \quad x(t) \in \mathbb{R}^m,
+\]
+where the problem depends on a parameter vector $\omega\in\mathbb{R}^p$. The dimension $m$ might be very large; for instance because the problem comes from the discretization of a PDE. We would like to solve this problem for several parameters $\omega$, and do it quickly. We are allowed to do some precomputation before we know the value of $\omega$. For instance, imagine weather forecasting: the air flow depends on certain initial conditions of the day, which we do not know in advance, but we are allowed to start our computations before knowing them.
+
+Our intuition is that in many cases the vectors $x(t)$ are not all around over the space, but they stay confined (approximately) to a certain subspace which captures the ``main features'' of the system. So we pre-compute solutions for a few representative values of $\omega$ and $t$, and build the \emph{snapshot matrix}
+\[
+X = \begin{bmatrix}
+    x(t_1,\omega_1) & x(t_2,\omega_1) & \dots & x(t_n,\omega_1) & x(t_1,\omega_2) & \dots & x(t_n, \omega_s)
+\end{bmatrix}.
+\]
+Let us take a rank-$k$ truncated SVD $X \approx U_1 \Sigma_1 V_1^T$. Our intuition is that it is enough to study the system restricted to the column space of $U_1$ to get a good approximation of its dynamics. Hence we approximate $x(t) \approx U_1 c(t)$, with $c(t) \in \mathbb{R}^k$. We see that $c(t)$ satisfies approximately the equation
+\[
+\frac{d}{dt}\, c(t) \approx U_1^* \left(\frac{d}{dt}\, x(t)\right) \approx U_1^* f(U_1 c(t), t; \omega),
+\]
+which is low-dimensional. After the (costly) precomputation of $U_1$, we can solve approximately new instances of the equation with new values of $\omega$ at a cheaper cost.
+
+\section{Rangefinder}
+Our methods to compute a randomized SVD are based on a variant of a sketching method, the \emph{randomized rangefinder}. We start by analyzing it, before turning to the SVD.
+
+The \emph{randomized rangefinder} computes an approximation of the image (range) of a matrix $B \in \mathbb{R}^{m\times n}$, with $m>n$. If $B$ has rank $k<n$, it is enough to pick the $k$ linearly independent columns to obtain a basis of its image. Like for least squares problems, we cannot pick columns at random, because we risk taking a linearly independent set. It is better to multiply $B$ by a sketching matrix $\Omega \in \mathbb{R}^{n\times \ell}$, i.e., pick $\ell$ combinations of columns with random coefficients. We shall take $\Omega$ to be a Gaussian matrix, and choose $\ell$ slightly larger than the rank $k$, but not by much, so something like $k+2$ or $k+5$; in this way we have some redundancy. We shall see that it is crucial to have $\ell \geq k+2$, but moderate choices of $\ell-k$ already provide an excellent approximation. Hence in our bounds we should always account for $X$ to be possibly rank deficient. We are also interested in the case in which $B$ does not have rank $k$ exactly, but instead it has rapidly decaying singular values, so that it is well approximated by a rank-$k$ matrix.
+
+To estimate the error, in our method, we want to compute the norm of the ``part'' of $B$ that lies outside the range of $A = B\Omega$. We use the letters $A$ and $B$ to mimic the notation in least-squares problems: we want to find the closest approximation of (the columns of) $B$ in the image of $A$, which is given by $AX$ with $X = A^+ B$, and the difference $E = B - A A^+ B$.
+
+\begin{theorem}
+    Let $B\in\mathbb{R}^{m\times n}$, with SVD 
+    \[
+    B = \begin{bmatrix}
+        U_1 & U_2
+    \end{bmatrix}
+    \begin{bmatrix}
+        \Sigma_1\\
+        & \Sigma_2
+    \end{bmatrix}\begin{bmatrix}
+        V_1 & V_2
+    \end{bmatrix}^*
+    \]
+    where the first block $\Sigma_1$ has size $k\times k$. 
+    
+    Let $\Omega\in\mathbb{R}^{n\times \ell}$, with $m\geq n \geq \ell \geq k$. Set $\Omega_1 = V_1^* \Omega_1$, $\Omega_2 = V_2^*\Omega_2$. Assume that $\operatorname{rank} B \geq k$, and that $\Omega_1\in\mathbb{R}^{k\times \ell}$ has full row rank.
+
+    Then,
+    \[
+        \norm{E}^2 \leq \norm{\Sigma_2 \Omega_2 \Omega_1^+}^2 + \norm{\Sigma_2}^2,
+    \]
+    and the same inequality holds for the Frobenius norm.
+\end{theorem}
+This bound reveals the two main factors to bound the error $E$: the decay of the singular values after the $k$th in $\Sigma_2$ ($\Sigma_1$ does not appear in the bound!), and how well $\Omega$ is ``aligned'' with the subspace corresponding to these singular values.
+\begin{proof}
+It is useful to recall the language of projectors: $P = AA^+$ is the orthogonal projector over the range of $A$, and $I - P$ is the projector over its orthogonal complement. Here, $A^+$ is the Moore--Penrose pseudoinverse of $A$, which we can write as $(A^*A)^{-1}A^*$ if $A$ has full column rank.
+
+Since $I-P$ is an orthogonal projector, $I-P = I-P^* = (I-P)^2$, and we have
+\[
+E^*E = ((I-P)B)^*((I-P)B) = B^*(I-P)B,
+\]
+We take an SVD of $B$, with the first block $\Sigma_1$ of size $k\times k$, and write
+\[
+B = U\begin{bmatrix}
+    \Sigma_1\\
+    & \Sigma_2
+\end{bmatrix}V^*, \quad A = B\Omega = U\begin{bmatrix}
+\Sigma_1 \Omega_1\\
+\Sigma_2 \Omega_2
+\end{bmatrix}.
+\]
+We can drop the factor $U$, which will simplify out in the computation of $E^*E$. Siince $\operatorname{rank} B \geq k$, then $\Sigma_1$ is invertible. Instead of computing the projectors $P$ and $I-P$, we compute the orthogonal projectors $\hat{P}$ and $I-\hat{P}$ on
+\[
+A \Omega_1^+ \Sigma_1^{-1} = \begin{bmatrix}
+    I_k\\
+    F
+\end{bmatrix}, \quad F = \Sigma_2 \Omega_2 \Omega_1^{+}\Sigma_1^{-1}.
+\]
+Since $\operatorname{Im} A \Omega_1^+ \Sigma_1^{-1} \subseteq \operatorname{Im} A$, we have $\hat{P} \preceq P$ and $I-P \preceq I-\hat{P}$. Let $F = A_2 A_1^+$.
+
+We have
+\begin{align*}
+E^*E &= B^*(I-P)B \preceq B^* (I-\hat{P})B\\
+& = B^*\left(I_n - \begin{bmatrix}
+    I_k\\F
+\end{bmatrix}(I_k+F^*F)^{-1} \begin{bmatrix}
+    I_k & F^*
+\end{bmatrix} \right)B\\
+&= B^*\left(\begin{bmatrix}
+I_k - (I_k + F^*F)^{-1} & *\\ * & I - *
+\end{bmatrix}  \right)B\\
+& \preceq B^*\left(\begin{bmatrix}
+F^*F & *\\ * & I
+\end{bmatrix}  \right)B\\
+&= \begin{bmatrix}
+\Sigma_1 F^*F \Sigma_1 & *\\ * & \Sigma_2^2
+\end{bmatrix}
+\end{align*}
+We have used the inequality $I - (I+X)^{-1} \preceq X$, which follows from operator calculus, and the fact that $I-* \preceq I$ when $*$ is a positive semidefinite matrix.
+
+From this relation we can prove the bound for the Frobenius norm:
+\[
+\norm{E}_F^2 = \operatorname{Tr} E^*E \leq \operatorname{Tr} \Sigma_1 F^*F \Sigma_1 + \operatorname{Tr} \Sigma_2^2 = \norm{F\Sigma_1}_F^2 + \norm{\Sigma_2}_F^2.
+\]
+For the Euclidean norm, we conclude using the lemma that follows.
+\end{proof}
+\begin{lemma}
+    Let
+\[
+M = \begin{bmatrix}
+    M_1 & M_2
+\end{bmatrix}, \quad M^*M = \begin{bmatrix}
+    M_1^*M_1 & *\\
+    * & M_2^*M_2
+\end{bmatrix}.
+\]
+Then, $\norm{M^*M} = \norm{M}^2 \leq \norm{M_1}^2 + \norm{M_2}^2$.
+\end{lemma}
+\begin{proof}
+    \[
+    \norm{M}^2 = \sup_{v} \norm{Mv}^2 = \sup_{v} \left(\norm{M_1v}^2 + \norm{M_2v}^2\right) \leq \sup_v \norm{M_1v}^2 + \sup_v \norm{M_2v}^2 = \norm{M_1}^2 + \norm{M_2}^2.
+    \]
+\end{proof}
+The previous results hold for any $\Omega$. Now we specialize to a Gaussian $\Omega$. We focus on the Frobenius norm bounds, since the required expectations are simpler to compute.
+
+We would like to compute
+\[
+\EE{\norm{\Sigma_2 \Omega_2 \Omega_1^+}_F^2}.
+\]
+By the rotational invariance of Gaussian matrices, $\Omega_1$ and $\Omega_2$ are Gaussian, too, and independent. We start from computing the mean over $\Omega_2$. It is easy to prove that for any constant $A,B$ and Gaussian $\Omega$ we have $\EE{\norm{A\Omega B}_F^2} = \norm{A}_F^2 \norm{B}_F^2$; it is just squares of Gaussian variables. Hence
+\[
+\EE{\norm{\Sigma_2 \Omega_2 \Omega_1^+}_F^2} = \norm{\Sigma_2}_F^2 \EE{\norm{\Omega_1^+}_F^2}.
+\]
+We work on the last factor:
+\[
+\EE{\norm{\Omega_1^+}_F^2} = \EE{\norm{\Omega_1^*(\Omega_1 \Omega_1^*)^{-1}}_F^2} = \EE{\operatorname{Tr (\Omega_1 \Omega_1^*)^{-1}  \Omega_1 \Omega_1^* (\Omega_1 \Omega_1^*)^{-1}}} = \operatorname{Tr} \EE{(\Omega_1 \Omega_1^*)^{-1}}.
+\]
+This is a standard computation in probability: if $\Omega_1 \in \mathbb{R}^{k\times \ell}$, the product $\Omega_1 \Omega_1^*$ is a \emph{$k\times k$ Wishart matrix with $\ell$ degrees of freedom}. This family of random matrices generalizes the $\chi^2$ distribution, which is the $k=1$ case. The result is that
+\begin{equation} \label{invwishartmean}
+    \EE{(\Omega_1 \Omega_1^*)^{-1}} = \frac{1}{\ell-k-1} I.    
+\end{equation}
+Note that the denominator is positive only if $\ell > k+1$: for smaller values of $\ell$, the integral that gives the mean does not converge: the inverse Wishart distribution has a high density around zero. This is interesting, as it shows that we need to choose $\ell$ to be at least $k+2$. Putting everything together, we have the following result.
+\begin{theorem}
+    The error $E=(I-AA^+)B$ in the randomized rangefinder with Gaussian $\Omega$ satisfies
+\[
+\EE{\norm{E}_F^2} \leq \left(1+\frac{k}{\ell-k-1}\right)\norm{\Sigma_2}^2_F.
+\]
+\end{theorem}
+Remarks:
+\begin{itemize}
+    \item We can also bound $\EE{\norm{E}_F}\leq \sqrt{\EE{\norm{E}_F}^2}$ using Jensen.
+    \item The error is a moderate multiple of the optimal rank-$k$ approximation error $\norm{\Sigma_2}^2_F$.
+    \item This result is for real matrices; for complex matrices, the formulas are identical, but without the $-1$ in the denominator.
+    \item The corresponding result for the 2-norm is more complicated; there are some ready-to-use formulas (without proofs) on Tropp's notes, for instance the following:
+\begin{theorem}
+    \[
+    \EE{\norm{E}_2} \leq \left(1+ \sqrt{\frac{k}{\ell-k-1}}\right)\norm{\Sigma_2} + \frac{e\sqrt{l}}{\ell-k}\norm{\Sigma_2}_F
+    \]
+\end{theorem}
+Here $e\approx 2.78$ is the natural logarithm base. Note that this bound still depends on $\norm{\Sigma_2}_F$, but with a smaller coefficient.
+\end{itemize}
+
+\section{Randomized SVD}
+Using the rangefinder, we design an algorithm to compute the truncated SVD. We assume $B \in \mathbb{R}^{m\times n}$, and that we want the top-$k$ singular values, with $m \geq n \gg k$. To do this, we compute a ``Gaussian sketch'' $B\Omega$, with $\Omega\in\mathbb{R}^{n\times \ell}$ Gaussian, and then its factorization $B\Omega=QR$. In this way, $P = QQ^*$ is an approximate projector on $\operatorname{Im} B$. We can now compute the SVD $U\Sigma V^* = Q^*B$ of the matrix $Q^*B \in \mathbb{R}^{\ell\times n}$. Now we have the approximate SVD $B \approx QQ^*B = (QU)\Sigma V^*$. We see that the total computational cost is $O(mn\ell + (m+n)\ell^2)$, dominated by the computation of the two matrix products $B\Omega$ and $Q^*B$.
+
+If Lanczos / \texttt{svds} takes $O(\ell)$ iterations, the cost is the same; so we do not save much on raw flops. On the other hand, computing two big matrix-matrix products is usually faster than computing many matrix-vector products, even for the same amount of flops.
+
+The randomized SVD is guaranteed to return the exact SVD of a matrix at distance $\norm{E}$ from $B$; this implies that the computed singular values are also at distance at most $\norm{E}$ from the true ones.
+
+A variant is the \emph{randomized subspace iteration}: we get $Q$ by running the rangefinder not on $B$, but on $(BB^*)^q$, for a certain $q$. This matrix clearly has the same image as $B$. So instead of computing one product with $B$, we have $2q$ products. The advantage is that the decay in singular values gets faster, and hence we get better error bounds. The analysis of this method is similar to the one of regular randomized SVD. We can follow the exact same computations, but this time we have
+\[
+A = (BB^*)^q \Omega = U\begin{bmatrix}
+    \Sigma_1^{2q}\hat{\Omega}_1\\
+    \Sigma_2^{2q}\hat{\Omega}_2\\
+\end{bmatrix},
+\]
+where $\hat{\Omega}_1 = U_1^T\Omega$, $\hat{\Omega}_2 = U_2^T \Omega$ are Gaussian independent, and hence $F = \Sigma_2^{2q}\Omega_2 \Omega_1^+\Sigma_1^{-2q}$. If there is a gap between the singular values of $\Sigma_1$ and those of $\Sigma_2$, the norm of $F\Sigma_1$ decreases very quickly with $q$.
+
+A more sophisticated approach is the \emph{randomized block Krylov}, which essentially computes
+\[
+QR = \begin{bmatrix}
+    \Omega & BB^*\Omega & (BB^*)^2\Omega & \dots & (BB^*)^q\Omega
+\end{bmatrix}.
+\]
+The number of large $O(mn\ell)$ matrix products is the same, but we have to deal with a less-thin matrix for the QR factorization.
+
+\section{Inverse Wishart mean}
+In this section, we prove the formula~\eqref{invwishartmean} for the mean of an inverse Wishart matrix. We rely on the following lemma, which shows a very interesting technique to deal with these matrices.
+\begin{theorem}[Bartlett decomposition]
+    Let $W = \Omega^* \Omega$, where $\Omega \in \mathbb{R}^{\ell\times k}$ (with $\ell\geq k$) has Gaussian independent entries $N(0,1)$. Let the Cholesky decomposition of $W$ be $W = R^*R$. Then, the entries of $R$ are independent random variables with distributions $r_{ii}\sim \chi_{\ell+1-i}$ for all $i$ and $r_{ij} \sim N(0,1)$ for all $i\neq j$.
+\end{theorem}
+Here $\chi_{\ell+1-i}$ is the chi distribution with $\ell+1-i$ degrees of freedom, i.e., the square root of the $\chi^2$ distribution.
+\begin{proof}
+    We compute $R$ through a Householder QR factorization of the Gaussian matrix $\Omega$. We apply the first reflector $H_1$, to get
+    \[
+    H_1 \Omega = \begin{bmatrix}
+        r_{11} & s_{12} & \dots & s_{1k}\\
+        0 & s_{22} & \dots & s_{2k}\\
+        \vdots & \vdots & \ddots & \vdots\\
+        0 & s_{\ell2} & \dots & s_{\ell k}\\
+    \end{bmatrix}.
+    \]
+    Here $r_{11}^2 = \Omega_{11}^2 + \dots + \Omega_{\ell1}^2$ is the squared norm of the first column of $\Omega$. Since all the entries $\Omega_{i1}$ are Gaussian independent, $r_{11}^2 \sim \chi_{\ell}^2$.
+
+    For each $j>1$, the $j$th column $s_{:j}$ is obtained by taking the Gaussian independent vector $\Omega_{:j}$, and applying the orthogonal matrix $H_1$, which is independent from it. Hence, by the rotational invariance of the Gaussian distribution, the $s_{ij}$ are Gaussian independent, too! This is the key observation.
+
+    Now we can continue the factorization on the second column:
+    \[
+    H_2 H_1 \Omega = \begin{bmatrix}
+        r_{11} & r_{12} & * & \dots & *\\
+        0 & r_{22} & * & \dots & *\\
+        0 & 0 & * & \dots & *\\
+        \vdots & \vdots & \vdots & \ddots & \vdots\\
+        0 & 0 & * & \dots & *\\
+    \end{bmatrix}
+    \]
+    We have already argued that $r_{12}=s_{12}$ is Gaussian and independent from all other entries. We have $r_{22}^2 = s_{22}^2 + \dots + s_{\ell2}^2 \sim \chi_{\ell-1}^2$. We can continue this argument on all other columns.
+\end{proof}
+With the Bartlett decomposition, we obtain the mean of an inverse Wishart matrix.
+\begin{theorem}
+    Let $W = \Omega^* \Omega$, where $\Omega \in \mathbb{R}^{\ell\times k}$ (with $\ell\geq k$) has Gaussian independent entries $N(0,1)$. Then, $\EE{W^{-1}} = \frac{1}{\ell-k-1}I$ if $\ell>k+1$, and $\infty$ if $\ell \in \{k,k+1\}$.
+\end{theorem}
+\begin{proof}
+    The fact that the mean (if it exists) is a multiple of the identity is easy to show; it follows from the rotational invariance of Gaussians: if $W = \Omega_1^* \Omega_1$ is Wishart, then $QWQ^*$ is Wishart, too, for each orthogonal $Q$; hence the mean satisfies $M = \EE{(QWQ^*)^{-1}} = Q\EE{W^{-1}}Q^* = QMQ^*$; and the only matrices which satisfy $M=QMQ^*$ for each orthogonal $Q$ are the multiples of $I$.
+
+    To find the constant, it is enough to compute using the Bartlett decomposition
+    \[
+    \EE{e_k W^{-1}e_k} = \EE{e_k(R^*R)^{-1}e_k} = \EE{(e_k R^{-1})(R^{-*}e_k)} = \EE{r_{kk}^{-2}},
+    \]
+    which is the mean of an inverse-$\chi^2$ distribution with $\ell+1-k$ degrees of freedom. Standard references show that this mean is $\frac{1}{\ell-k-1}$.
+\end{proof}
+
+\section{Matlab examples}   
+\begin{lstlisting}
+%% generate matrix
+m = 4000; n = 400;
+ell = 25; k = 10;
+rng(0);
+UB = orth(randn(m,n));
+SB = logspace(0, -3, n);
+SB(1:k) = 100*SB(1:k); % increase top-k singular values
+VB = orth(randn(n));
+B = UB * diag(SB) * VB';
+sigmas = svd(B); 
+exact_sv = sigmas(1:ell)'
+
+%% svds from Matlab
+tic
+svds_result = svds(B, 10);
+time_svds = toc
+svds_sv = svds_result'
+
+%% randsvd
+rng(1);
+Omega = randn(n, ell);
+tic
+A = B*Omega;
+[Q, ~] = qr(A, 0);
+[U,S,V] = svd(Q'*B);
+time_randsvd = toc
+avgFrobError = sqrt(1 + k / (ell-k-1)) * norm(SB(k+1:end))
+avg2Error = (1+sqrt(k/(ell+k-1))) * norm(SB(k+1:end),'inf') + exp(1)*sqrt(ell)/(ell-k)*norm(SB(k+1:end))
+diag(S)'
+
+%% randomized subspace iteration
+rng(1);
+Omega = randn(m, ell);
+tic
+A = Omega;
+for j = 1:3
+    A = B*(B'*A);
+end
+[Q, ~] = qr(A, 0);
+[U,S,V] = svd(Q'*B);
+time_randsubspace = toc
+diag(S)'
+\end{lstlisting}
+
+\section{Streaming SVD}
+We see another interesting variant due to Tropp, Yurtsever, Udell, Cevher, known as \emph{sketchySVD}. This variant deals with a model in which we get the matrix
+\[
+B = B_1 + B_2 + \dots + B_d
+\]
+as a sum of components, and we are given a component at a time consecutively. For instance, imagine that $B$ is so large that we have to load it from the disk one column at a time; hence each $B_j$ contains a column. We load it in memory, we can compute with it, but then eventually we have to discard it for space reasons. This is called a \emph{streaming} model: the matrices $B_j$ come as a stream of data, one at a time, they are too big to keep all in memory, and once we discard them they are impossible to read again a second time.
+
+If we use the algorithms in the previous section, we have to compute a product $A = B\Omega$ first, then compute $Q$, then again compute $Q^*B$. In this model, the second product is a problem: the $B_d$ are loaded into memory and then discarded when computing the first product, and we have to read them back again to compute the second. This is a \emph{two-pass algorithm}: it has to go through all our data twice.
+
+Is there a single-pass algorithm for the SVD, possibly less accurate? The answer is yes. The first idea to get it is that we have to approximate both the column space of $B$ (like in $A=B\Omega$) and its row space (like in $Q^*B$, since we multiply $B$ from the left and make a linear combination of its rows). So we take two indepedendent sketches,
+\[
+[Q_U, *] = \texttt{qr}(B\Omega_U), \quad [Q_V, *] = \texttt{qr}(B^*\Omega_V),
+\]
+with the same outer dimension $\ell = \ell_U = \ell_V$. We can now hope to approximate
+\[
+B \approx Q_U S Q_V^*, \quad S = Q_U^*BQ_V.
+\]
+The matrix $S\in\mathbb{R}^{\ell\times\ell}$ is very small. However, computing (or approximating) $S$ still requires a second pass on the data, apparently. Or do we already have enough information to compute it in our sketches? In principle, one could write
+\[
+B\Omega_U \approx Q_U S Q_V^* \Omega_U,
+\]
+and hence recover
+\[
+S \approx Q_U^*(B\Omega_U)(Q_V^*\Omega_U)^+.
+\]
+An analogous formula starting from $B^*Q_V$ can also be used; or the two could be combined for better accuracy, in a least-squares sense. This method has been suggested in literature; for instance, it appears in the Halko--Martinsson--Tropp 2011 survey. It works quite well in practice, but it is not easy to analyze: the reason is that the matrices $Q_U^*$ and $\Omega_U$ that we need to reconstruct $S$ are not independent. So proving statistical properties of $S$ is tricky; for instance, it is not even clear how to guarantee that $\EE{Q_U S Q_V^*} = B$.
+
+SketchySVD suggests using a third sketch, the $S$-sketch, in addition to the $U$-sketch and the $V$-sketch. This sketch is two-sided: given two Gaussian matrices $\Omega_{S_1}\in\mathbb{R}^{m\times s}, \Omega_{S_2}\in\mathbb{R}^{n\times s}$, we compute
+\[
+\Omega_{S_1}^*B\Omega_{S_2} \in \mathbb{R}^{s\times s}.
+\]
+Now we can reconstruct
+\[
+\Omega_{S_1}^*B\Omega_{S_2} \approx \Omega_{S_1}^*Q_U S Q_V^*\Omega_{S_2} \implies  S \approx (\Omega_{S_1}^*Q_U)^+(\Omega_{S_1}^*B\Omega_{S_2})(Q_V^*\Omega_{S_2})^+.
+\]
+This time it is easier to analyze the reconstruction as a least-squares problem, since the sketches $\Omega_{S_1},\Omega_{S_2}$ that we use to solve it are independent from $Q_U,Q_V$.
+
+We do not see a detailed analysis, which is based on the same techniques as the randomized SVD that we have seen earlier, since we are solving multiple projection problems. The result from Tropp et al is the following.
+\begin{theorem}
+    If all the sketch matrices are standard normal, and $s \geq 2\ell$, then
+    \[
+    \EE{\norm{B - Q_U S Q_V^*}_F^2} \leq \frac{s-1}{s-\ell-1} \frac{\ell+k-1}{\ell-k-1} \norm{\Sigma_2}_F^2.
+    \]
+\end{theorem}
+(Again, unfortunately in the Frobenius norm only.) Since $k$ does not appear anywhere in the algorithm, we can minimize this error also on $k$:
+\[
+\EE{\norm{B - Q_U S Q_V^*}_F^2} \leq \frac{s-1}{s-\ell-1} \min_{k < \ell-1} \frac{\ell+k-1}{\ell-k-1} (\sigma_{k+1}^2 + \dots + \sigma_n^2).
+\]
+
+
+
+Tropp recommends $\ell=4k$ and $s=2\ell$. Another useful technique to estimate the error we are making \emph{a posteriori} is using yet another sketch: we take a fifth Gaussian matrix $\Omega_T\in\mathbb{R}^{n\times q}$; then it holds that
+\[
+\norm{B - Q_U S Q_V^*}_F^2 = \EE{\frac{1}{q} \norm{B\Omega_T - Q_U S Q_V^*\Omega_T}_F^2}.
+\]
+(This result is a consequence of our earlier results on trace estimation, after noting that $\norm{M\Omega}_F^2 = \operatorname{Tr}((M\Omega)^*(M\Omega))$.)
+
+\section{Matlab example}
+\begin{lstlisting}
+%% generate matrix
+m = 4000; n = 400;
+k = 10;
+rng(0);
+UB = orth(randn(m,n));
+SB = logspace(0, -3, n);
+SB(1:k) = 100*SB(1:k); % increase top-k singular values
+VB = orth(randn(n));
+B = UB * diag(SB) * VB';
+sigmas = svd(B); 
+exact_sv = sigmas(1:k+2)'
+
+%% select sketching matrices
+
+ell = 4*k; s = 2*ell;
+q = 5;
+
+rng(1);
+OmegaU = randn(n, ell);
+OmegaV = randn(m, ell);
+OmegaS1 = randn(m, s);
+OmegaS2 = randn(n, s);
+OmegaT = randn(n, q);
+
+%% compute sketches streaming one column at a time
+
+sketchU = zeros(m, ell);
+sketchV = zeros(n, ell);
+sketchS = zeros(s, s);
+sketchT = zeros(m, q);
+
+for j = 1:n
+    % constructing the whole matrix with 1 nonzero column 
+    % is not very efficient, but we can get away with it 
+    % in small dimension
+    Bj = zeros(m, n);
+    Bj(:,j) = B(:, j);
+    % update sketcthes
+    sketchU = sketchU + Bj*OmegaU;
+    sketchV = sketchV + Bj'*OmegaV;
+    sketchS = sketchS + OmegaS1'*Bj*OmegaS2;
+    sketchT = sketchT + Bj*OmegaT;
+end
+
+% compute SVD from sketches
+[QU, ~] = qr(sketchU, 0);
+[QV, ~] = qr(sketchV, 0);
+S = (OmegaS1'*QU) \ (sketchS) / (QV'*OmegaS2);
+% now B \approx QU * S * QV'
+
+% print computed singular values
+tmp = svd(S); 
+streamed_sv = tmp(1:k+2)'
+
+%% error estimators
+a_priori_estimator = sqrt((s-1)/(s-ell-1)) * sqrt((ell+k-1)/(ell-k-1)) ...
+    * norm(sigmas(k+1:end))
+frob_error_estimator = 1/sqrt(q)*norm(sketchT - QU*(S*(QV'*OmegaT)), 'fro')
+frob_true_error = norm(B - QU * S * QV', 'fro')
+\end{lstlisting}
+
+
+\chapter{Kernel methods}
+
+\section{Introduction to kernel methods}
+We introduce the idea of kernel methods, to give motivation for our algorithms. We start with a simple model to explain the idea, linear least squares. We have a least-squares problem with Tikhonov regularization 
+\begin{equation} \label{lsfit}
+    \min \norm{Aw-b}^2 + \tau \norm{w}^2, \quad A \in \mathbb{R}^{m\times n}, \, b\in\mathbb{R}^m.
+\end{equation}
+The source of this problem is linear data fitting: each row corresponds to an instance in our training set, that is, a list of $m$ labelled examples from which we want to learn how the ``output'' value $b_i$ depends on the ``input'' values $a_i = A(i,:)$. For instance, $a_i\in\mathbb{R}^{1\times n}$ could be medical data regarding a patient (age, blood pressure, heart rate, results of certain exams, \dots), and $b_i\in\mathbb{R}$ could be a quantitative measure of how serious of a disease they have. Clearly the simplest such function is linear, so we want to learn the weights of the linear function $\sum f(x) = x^*w$ that minimizes $\sum \abs{f(a_i)-b}^2$. We add Tikhonov regularization (or ``ridge regression'', as the computer scientists call it), which is important to regularize the problem and ensure the weights stay small (``prevent overfitting''), and we get the problem~\eqref{lsfit}.
+
+One interesting consequence of regularization is that now the problem can be solved even if $n>m$: the solution $w_* = (A^*A+\tau I_n)^{-1}A^*b$ exists also in that case. The problem with $n>m$ is not meaningless: even if we can fit perfectly the given data (which, by the way, we don't do if $\tau>0$), the resulting linear function $f(x)$ is useful because it tells us how to classify a new data point (in our example, a new patient). Different functions have different predicting power.
+
+One of the main limitations of this technique is that linear functions are very simple and often insufficient to solve real-world problems: if you plot your your patient data, healthy and sick patients are usually not separated by a hyperplane! We can enrich our space with polynomial functions: we can extend our matrix $A\in\mathbb{R}^{m\times n}$ to a matrix $\hat{A}\in\mathbb{R}^{m\times N}$ by appending to each row polynomial functions of its elements: for instance, if a row $a_i$ contains the data (``features'' in machine learning lingo) $[x,y,z]$, we extend it to $\hat{a}_i = \Phi(a_i) = [1,x,y,z,x^2,y^2,z^2,xy,yz,zx]$. We have added all pairwise products of our data, as well as the constant column $1$ (called the \emph{bias} in machine learning), so that our fitting procedure produces affine functions rather than linear ones. Similarly, we can imagine to extend our rows with all products of at most $d$ elements, obtaining a very `fat' $m\times N$ Vandermonde-like matrix with $N = 1 + n + \frac{n+1}{2} + \frac{n+2}{3} + \dots + \frac{n+d-1}{d}$ columns. Since there is a combinatorial explosion of the dimension, even a moderate value of $d$ is sufficient to make our problem short-fat, but we do not care because the Tikhonov-regularized problem can still be solved. Solving this problem produces a function that is linear in the extended \emph{feature space}, but polynomial in the \emph{input space}. Hence, in principle with this function space we can fit with low error many more functions.
+
+Luckily, there is a technique that lets us keep the computational complexity manageable. The key observation is that we can rewrite our algorithm in terms of scalar products in the feature space only. Indeed, once we find the weights $w$, we want to be able to compute
+\[
+f(x) = x^*w_* = x^*(\hat{A}^*\hat{A}+\tau I_N)^{-1}\hat{A}^*b = x^*\hat{A}^*(\hat{A}\hat{A}^*+\tau I_m)^{-1}b
+\]
+(Indeed, it is not hard to prove the identity $(\hat{A}^*\hat{A}+\tau I_N)^{-1}\hat{A}^* = \hat{A}^*(\hat{A}\hat{A}^*+\tau I_m)^{-1}$.) The entries of the matrix $\hat{A}\hat{A}^*$ are given by $\scalar{\hat{a}_i, \hat{a}_j}$, while the entries of the vector $x^*\hat{A}^*$ are the scalar products $\scalar{x,\hat{a}_i}$. So, an efficient method to compute these scalar products translates into an efficient method to solve our estimation problem in the feature space. (Note that ``efficient'' is debatable, since we still have to work with the inverse of an $m\times m$ matrix. But at least nothing will depend on $N$ anymore.)
+
+\end{document}
